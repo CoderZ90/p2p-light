@@ -338,6 +338,17 @@ impl Transfers {
         }
     }
 
+    #[cfg(target_os = "android")]
+    pub fn saved_file(&self, id: Uuid) -> Result<PathBuf, String> {
+        self.0
+            .lock()
+            .unwrap()
+            .history
+            .saved_file(id)
+            .ok_or_else(|| "The received file is no longer available.".into())
+    }
+
+    #[cfg(any(desktop, test))]
     pub fn saved_directory(&self, id: Uuid) -> Result<PathBuf, String> {
         self.0
             .lock()

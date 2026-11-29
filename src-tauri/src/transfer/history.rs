@@ -100,6 +100,14 @@ impl History {
         self.entries.clone()
     }
 
+    #[cfg(target_os = "android")]
+    pub fn saved_file(&self, id: Uuid) -> Option<PathBuf> {
+        let entry = self.entries.iter().find(|entry| entry.id == id)?;
+        super::wire::valid_filename(&entry.filename).then_some(())?;
+        Some(entry.saved_directory.as_ref()?.join(&entry.filename))
+    }
+
+    #[cfg(any(desktop, test))]
     pub fn saved_directory(&self, id: Uuid) -> Option<PathBuf> {
         self.entries
             .iter()

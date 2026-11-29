@@ -20,6 +20,8 @@ pub struct Draft {
     pub peer_id: Uuid,
     path: PathBuf,
     modified: Option<SystemTime>,
+    #[cfg(target_os = "android")]
+    staging: Option<std::sync::Arc<tempfile::TempDir>>,
 }
 
 impl Draft {
@@ -56,7 +58,15 @@ impl Draft {
             peer_id,
             path,
             modified,
+            #[cfg(target_os = "android")]
+            staging: None,
         })
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn with_staging(mut self, staging: std::sync::Arc<tempfile::TempDir>) -> Self {
+        self.staging = Some(staging);
+        self
     }
 
     pub async fn preview(&self) -> Result<Preview, String> {

@@ -1,0 +1,119 @@
+use crate::{stage_files, Outgoing, Preview, Shared, Transfers};
+use serde::Deserialize;
+use serde_json::json;
+use std::{path::PathBuf, sync::Arc};
+use tauri::{
+    plugin::{Builder, PluginHandle, TauriPlugin},
+    AppHandle, Manager, Wry,
+};
+use uuid::Uuid;
+
+pub fn init() -> TauriPlugin<Wry> {
+    Builder::new("airmesh-files")
+        .setup(|app, api| {
+            app.manage(api.register_android_plugin("local.airmesh.desktop", "AirMeshFiles")?);
+            Ok(())
+        })
+        .build()
+}
+
+#[derive(Deserialize)]
+struct Selection {
+    names: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn choose_file(
+    app: AppHandle,
+    discovery: tauri::State<'_, Shared>,
+    outgoing: tauri::State<'_, Outgoing>,
+    peer_id: Uuid,
+    draft_id: Option<Uuid>,
+) -> Result<Option<Vec<Preview>>, String> {
+    let cache = app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| error.to_string())?;
+    tokio::fs::create_dir_all(&cache)
+        .await
+        .map_err(|error| error.to_string())?;
+    let selection = Arc::new(
+        tempfile::Builder::new()
+            .prefix("airmesh-picker-")
+            .tempdir_in(cache)
+            .map_err(|error| error.to_string())?,
+    );
+    let selected: Selection = app
+        .state::<PluginHandle<Wry>>()
+        .run_mobile_plugin_async(
+            "choose",
+            json!({ "folder": selection.path(), "limit": crate::transfer::MAX_FILES }),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    if selected.names.is_empty() {
+        return Ok(None);
+    }
+    let paths = selected
+        .names
+        .iter()
+        .map(|name| selection.path().join(name))
+        .collect();
+    stage_files(&discovery, &outgoing, peer_id, draft_id, paths, selection)
+        .await
+        .map(Some)
+}
+
+#[tauri::command]
+pub async fn decide_transfer(
+    app: AppHandle,
+    state: tauri::State<'_, Transfers>,
+    offer_id: Uuid,
+    accept: bool,
+    remember: bool,
+) -> Result<bool, String> {
+    if !accept {
+        state.decide(offer_id, None, false)?;
+        return Ok(true);
+    }
+    let offer = state
+        .pending(offer_id)
+        .ok_or("This transfer request has already expired.")?;
+    let mut folder = received_dir(&app)?.join(offer_id.to_string());
+    tokio::fs::create_dir_all(&folder)
+        .await
+        .map_err(|error| error.to_string())?;
+    if offer.files.len() == 1 {
+        folder.push(&offer.filename);
+    }
+    state.decide(offer_id, Some(folder), remember)?;
+    Ok(true)
+}
+
+fn received_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("received"))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn open_saved_folder(
+    app: AppHandle,
+    state: tauri::State<'_, Transfers>,
+    history_id: Uuid,
+) -> Result<(), String> {
+    let path = state.saved_file(history_id)?;
+    if !path.starts_with(received_dir(&app)?)
+        || !tokio::fs::metadata(&path)
+            .await
+            .is_ok_and(|meta| meta.is_file())
+    {
+        return Err("The received file is no longer available.".into());
+    }
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin_async::<serde_json::Value>("export", json!({ "path": path }))
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}

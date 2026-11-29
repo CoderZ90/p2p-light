@@ -3,6 +3,10 @@ name = "airmesh"
 version = "0.1.0"
 edition = "2021"
 
+[lib]
+name = "airmesh_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [features]
 custom-protocol = ["tauri/custom-protocol"]
 
@@ -11,8 +15,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-updater = "2"
-rfd = "0.17"
 tokio = { version = "1", features = ["net", "time", "macros", "sync", "fs", "io-util"] }
 tokio-util = { version = "0.7", features = ["io", "rt"] }
 axum = "0.8"
@@ -32,3 +34,7 @@ if-addrs = "0.15"
 uuid = { version = "1", features = ["v4", "serde"] }
 tempfile = "3"
 
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+rfd = "0.17"

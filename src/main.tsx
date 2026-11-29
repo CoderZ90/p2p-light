@@ -17,6 +17,7 @@ import {
     SendTransfer,
     TransferHistory,
     FolderAction,
+    isAndroid,
     type Notice,
     type TransferSnapshot,
 } from './transfers';
@@ -150,7 +151,7 @@ function App() {
         } catch {
             /* Session theme still applies. */
         }
-        if (isTauri())
+        if (isTauri() && !isAndroid)
             void getCurrentWindow()
                 .setTheme(theme)
                 .catch(() => {
@@ -178,7 +179,7 @@ function App() {
     const status = problem ? 'Unavailable' : active ? 'Listening' : 'Starting';
     const local = data?.local;
     return (
-        <div className="shell">
+        <div className="shell" data-platform={isAndroid ? "android" : undefined}>
             <header className="toolbar">
                 <div className="brand">
                     <img

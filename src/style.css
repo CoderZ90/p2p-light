@@ -1075,3 +1075,22 @@ code {
   cursor: pointer;
 }
 .folder-action:hover, .toast .folder-action:hover { filter: brightness(1.13); }
+
+.mobile-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 22px;
+  background: var(--well);
+}
+.mobile-picker > button { flex: none; }
+.shell[data-platform="android"] :is(.transfer-button, .folder-action, .paste-code, .accent-trigger, .theme-button) {
+  min-height: 48px;
+}
+@media (max-width: 370px) {
+  .shell[data-platform="android"] { padding-inline: 12px; }
+  .shell[data-platform="android"] .toolbar { flex-wrap: wrap; gap: 8px; }
+  .shell[data-platform="android"] .identity-actions { grid-column: 1 / -1; }
+}

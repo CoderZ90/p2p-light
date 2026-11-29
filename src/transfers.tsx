@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { FolderOpen } from 'lucide-react';
+import { Download, FolderOpen } from 'lucide-react';
 import { Dialog } from './dialog';
+
+export const isAndroid = /Android/i.test(navigator.userAgent);
 
 type FileInfo = { filename: string; size: number };
 type Offer = { files: FileInfo[]; id: string; sender: string; filename: string; size: number; sender_verified: boolean; can_remember: boolean };
@@ -279,6 +281,7 @@ export function IncomingOffer({
             {multiple && <ul className="batch-list" aria-label="Incoming files">
                 {offer.files.map(file => <li key={file.filename}><span>{file.filename}</span><small>{fileSize(file.size)}</small></li>)}
             </ul>}
+            {isAndroid && <p>Find received files in History and save a copy using Android’s Files picker.</p>}
             {offer.can_remember && (
                 <label className="pairing-choice">
                     <input type="checkbox" checked={remember} disabled={action !== null}
@@ -309,7 +312,7 @@ export function IncomingOffer({
                 >
                     {action === 'accept'
                         ? 'Choosing location…'
-                        : multiple ? 'Accept and choose folder' : 'Accept and save'}
+                        : isAndroid ? 'Accept' : multiple ? 'Accept and choose folder' : 'Accept and save'}
                 </button>
             </div>
         </Dialog>
@@ -414,7 +417,7 @@ export function SendTransfer({
     });
 
     useEffect(() => {
-        if (!isTauri()) return;
+        if (!isTauri() || isAndroid) return;
         const listener = listen<string>('airmesh-files-dropped', event => handleDrop.current(event.payload));
         void listener.catch(console.error);
         return () => { void listener.then(unlisten => unlisten(), () => undefined); };
@@ -440,6 +443,19 @@ export function SendTransfer({
             staging.current = false;
             setChoosing(false);
         }
+    }
+
+    function discard() {
+        const draftId = files[0]?.id;
+        if (draftId) void invoke('discard_draft', { draftId }).catch(() => {});
+        setFiles([]);
+        setSelectedId(undefined);
+        setDetails(null);
+    }
+
+    function dismiss() {
+        discard();
+        close();
     }
 
     async function send(event: React.FormEvent) {
@@ -470,7 +486,7 @@ export function SendTransfer({
                 notify(result === 'canceled'
                     ? { text: 'Transfer canceled.' }
                     : { text: 'Stopped sending. The receiver could not confirm cancellation.', error: true });
-                close();
+                dismiss();
             }
         } catch (error) {
             reportError(error);
@@ -492,7 +508,7 @@ export function SendTransfer({
     }
 
     return (
-        <Dialog titleId="send-title" onDismiss={() => { if (!attempt && !choosing) close(); }}>
+        <Dialog titleId="send-title" onDismiss={() => { if (!attempt && !choosing) dismiss(); }}>
             <h2 id="send-title">{attempt ? 'Sending to' : 'Send to'} {peerName}</h2>
             {attempt ? (
                 <>
@@ -531,7 +547,7 @@ export function SendTransfer({
                         </div>
                         <input ref={field} id="peer-code" value={code} onChange={event => updateCode(event.currentTarget.value)}
                             onPaste={event => { event.preventDefault(); updateCode(event.clipboardData.getData('text')); }}
-                            inputMode="numeric" autoFocus autoComplete="one-time-code" spellCheck={false}
+                            inputMode="numeric" autoFocus={!isAndroid} autoComplete="one-time-code" spellCheck={false}
                             aria-invalid={own} aria-describedby={own ? 'own-code-error' : undefined} />
                     </div>
                     {own && <p id="own-code-error" className="transfer-error">That’s this device’s code.</p>}
@@ -540,13 +556,13 @@ export function SendTransfer({
                         <span>Remember this receiver if it approves pairing</span>
                     </label>
                     </>}
-                    <div className="drop-zone">
+                    <div className={isAndroid ? "mobile-picker" : "drop-zone"}>
                         <div>
-                            <strong>{files.length ? 'Drop more files here' : 'Drop files here'}</strong>
+                            {!isAndroid && <strong>{files.length ? 'Drop more files here' : 'Drop files here'}</strong>}
                             <small>{choosing ? 'Adding files…' : allowsBatch ? 'Up to 24 files per batch' : 'This device supports one file at a time'}</small>
                         </div>
                         <button type="button" className="transfer-button subtle"
-                            disabled={choosing || !trust || trust.mode === 'changed'} onClick={() => void choose()}>{allowsBatch ? 'Choose files' : 'Choose file'}</button>
+                            disabled={choosing || !trust || trust.mode === 'changed'} onClick={() => void choose()}>{isAndroid && files.length > 0 ? 'Add files' : allowsBatch ? 'Choose files' : 'Choose file'}</button>
                     </div>
                     {files.length > 1 && <ul className="batch-list" aria-label="Files to send">
                         {files.map(file => <li key={file.id}>
@@ -568,10 +584,10 @@ export function SendTransfer({
                     )}
                     {failure && <p className="transfer-error" role="alert">{failure}</p>}
                     <div className="dialog-actions">
-                        <button type="button" className="transfer-button subtle" disabled={choosing} onClick={close}>Cancel</button>
+                        <button type="button" className="transfer-button subtle" disabled={choosing} onClick={dismiss}>Cancel</button>
                         {files.length > 0 && <>
                             <button type="button" className="transfer-button subtle" disabled={choosing}
-                                onClick={() => { setFiles([]); setSelectedId(undefined); setDetails(null); }}>Clear files</button>
+                                onClick={discard}>Clear files</button>
                             <button className="transfer-button" disabled={choosing || !ready || own} type="submit">
                                 {files.length > 1 ? `Send ${files.length} files` : 'Send file'}
                             </button>
@@ -595,11 +611,13 @@ type Entry = {
 type History = { entries: Entry[]; error: string | null };
 
 export function FolderAction({ historyId, notify }: { historyId: string; notify: Notify }) {
+    const label = isAndroid ? 'Save a copy' : 'Open saved folder';
+    const Icon = isAndroid ? Download : FolderOpen;
     return (
-        <button className="folder-action" type="button" title="Open saved folder" aria-label="Open saved folder"
+        <button className="folder-action" type="button" title={label} aria-label={label}
             onClick={() => void invoke('open_saved_folder', { historyId })
                 .catch(error => notify({ text: String(error), error: true }))}>
-            <FolderOpen size={20} aria-hidden="true" />
+            <Icon size={20} aria-hidden="true" />
         </button>
     );
 }
