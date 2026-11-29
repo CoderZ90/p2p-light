@@ -281,7 +281,7 @@ mod tests {
     #[ignore = "requires loopback TCP"]
     async fn tls_code_consent_and_streaming() {
         let service = Transfers::default();
-        let port = service.listen().unwrap();
+        let port = service.listen().await.unwrap();
         let address = SocketAddr::from(([127, 0, 0, 1], port));
         let code = service.snapshot().code.unwrap();
         let wrong_code = if code == "0".repeat(32) {

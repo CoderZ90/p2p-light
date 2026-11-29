@@ -71,7 +71,7 @@ pub struct TransferSnapshot {
 }
 
 impl Transfers {
-    pub fn listen(&self) -> Result<u16, String> {
+    pub async fn listen(&self) -> Result<u16, String> {
         let (code, tls) = tls::server()?;
         let listener = TcpListener::bind(("0.0.0.0", 0)).map_err(|err| err.to_string())?;
         listener

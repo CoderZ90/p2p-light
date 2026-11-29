@@ -76,7 +76,6 @@ async fn decide_transfer(
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Shared::default())
         .manage(Transfers::default())
         .manage(Outgoing::default())
@@ -102,15 +101,23 @@ fn main() {
                     platform: std::env::consts::OS.into(),
                     transfer_port: None,
                 });
-            if let Ok(local) = &mut device {
-                let service = app.state::<Transfers>();
-                match service.listen() {
-                    Ok(port) => local.transfer_port = Some(port),
-                    Err(error) => service.fail(format!("Could not start file transfers: {error}")),
+            let service = app.state::<Transfers>().inner().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Ok(local) = &mut device {
+                    match service.listen().await {
+                        Ok(port) => local.transfer_port = Some(port),
+                        Err(error) => {
+                            service.fail(format!("Could not start file transfers: {error}"));
+                        }
+                    }
                 }
+                discovery::run(state, device).await;
+            });
+            if app.config().plugins.0.contains_key("airmeshUpdates") {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+                updates::start(app.handle());
             }
-            tauri::async_runtime::spawn(discovery::run(state, device));
-            updates::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
