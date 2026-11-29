@@ -1009,3 +1009,13 @@ code {
 .transfer-meter progress::-webkit-progress-value { background: var(--primary); border-radius: 100px; }
 .transfer-meter progress::-moz-progress-bar { background: var(--primary); border-radius: 100px; }
 .transfer-meter-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.identity-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pairing-choice { display: flex; gap: 12px; align-items: flex-start; padding: 11px 13px; border-radius: 15px; background: var(--well); cursor: pointer; }
+.pairing-choice input { margin-top: 2px; width: 18px; height: 18px; flex: none; accent-color: var(--primary); }
+.pairing-choice small { display: block; margin-top: 2px; color: var(--muted); }
+.mesh-dialog .paired-status { display: flex; align-items: center; gap: 8px; padding: 10px 13px; border-radius: 100px; color: var(--on-identity); background: var(--identity); }
+.paired-status .symbol { font-size: 19px; }
+.pairings-list { display: grid; gap: 5px; }
+.pairings-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--well); border-radius: 15px; overflow-wrap: anywhere; }
+.pairings-list p { font-size: 13px; }

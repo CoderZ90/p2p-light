@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AccentPicker } from './accent';
+import { PairedDevices } from './paired-devices';
 import {
     DeviceCode,
     IncomingOffer,
@@ -269,6 +270,7 @@ function App() {
                                     notify={notify}
                                 />
                             )}
+                            {local?.transfer_port && <PairedDevices />}
                         </div>
                         {transfers?.error && (
                             <p className="transfer-error" role="status">

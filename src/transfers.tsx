@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Dialog } from './dialog';
 
-type Offer = { id: string; sender: string; filename: string; size: number };
+type Offer = { id: string; sender: string; filename: string; size: number; sender_verified: boolean; can_remember: boolean };
 export type Notice = { text: string; error?: boolean };
 type Notify = (notice: Notice) => void;
 type Progress = {
@@ -67,7 +67,7 @@ export function DeviceCode({
     function launch() {
         setOpen(true);
         setFeedback(null);
-        if (!code && !generating) void generate();
+        if (!generating) void generate();
     }
 
     function dismiss() {
@@ -232,6 +232,7 @@ export function IncomingOffer({
     const [action, setAction] = useState<'accept' | 'decline' | null>(null);
     const [handled, setHandled] = useState(false);
     const [failure, setFailure] = useState('');
+    const [remember, setRemember] = useState(false);
 
     async function decide(accept: boolean) {
         if (action) return;
@@ -242,6 +243,7 @@ export function IncomingOffer({
                 await invoke<boolean>('decide_transfer', {
                     offerId: offer.id,
                     accept,
+                    remember: accept && remember,
                 })
             )
                 setHandled(true);
@@ -259,7 +261,7 @@ export function IncomingOffer({
         <Dialog titleId="incoming-title" onDismiss={() => void decide(false)}>
             <h2 id="incoming-title">Incoming file</h2>
             <p>
-                From <strong>{offer.sender}</strong> (unverified name)
+                From <strong>{offer.sender}</strong> {offer.sender_verified ? '(paired device)' : '(unverified name)'}
             </p>
             <div className="offer-file">
                 <span className="symbol" aria-hidden="true">
@@ -270,6 +272,13 @@ export function IncomingOffer({
                     <p>{fileSize(offer.size)}</p>
                 </div>
             </div>
+            {offer.can_remember && (
+                <label className="pairing-choice">
+                    <input type="checkbox" checked={remember} disabled={action !== null}
+                        onChange={event => setRemember(event.currentTarget.checked)} />
+                    <span>Remember this sender<small>Future sends can skip the code. You still approve every file.</small></span>
+                </label>
+            )}
             {failure && (
                 <p className="transfer-error" role="alert">
                     {failure}
@@ -310,6 +319,7 @@ type Preview = {
 };
 
 type SendResult = 'sent' | 'canceled' | 'cancellation_unconfirmed';
+type TrustStatus = { mode: 'code' | 'remembered' | 'changed'; name: string | null };
 
 export function SendTransfer({
     peer, ownCode, progress, close, onSent, notify,
@@ -322,6 +332,8 @@ export function SendTransfer({
     notify: Notify;
 }) {
     const [code, setCode] = useState('');
+    const [trust, setTrust] = useState<TrustStatus | null>(null);
+    const [remember, setRemember] = useState(true);
     const [preview, setPreview] = useState<Preview | null>(null);
     const [choosing, setChoosing] = useState(false);
     const [attempt, setAttempt] = useState<string | null>(null);
@@ -331,6 +343,17 @@ export function SendTransfer({
     const field = useRef<HTMLInputElement>(null);
     const own = Boolean(ownCode && code === ownCode);
     const transfer = progress?.id === attempt ? progress : null;
+    const ready = trust?.mode === 'remembered' || (trust?.mode === 'code' && /^\d{6}$/.test(code));
+    const peerName = trust?.name ?? peer.name;
+
+    useEffect(() => {
+        let active = true;
+        invoke<TrustStatus>('trust_status', { peerId: peer.id }).then(
+            status => { if (active) setTrust(status); },
+            error => { if (active) setFailure(String(error)); },
+        );
+        return () => { active = false; };
+    }, [peer.id]);
 
     function reportError(error: unknown) {
         const text = String(error);
@@ -376,8 +399,8 @@ export function SendTransfer({
 
     async function send(event: React.FormEvent) {
         event.preventDefault();
-        if (!preview || choosing || attempt || !/^\d{6}$/.test(code)) return;
-        if (own) {
+        if (!preview || choosing || attempt || !ready) return;
+        if (trust?.mode === 'code' && own) {
             reportError('Enter the receiving device’s code instead of your own.');
             return;
         }
@@ -385,9 +408,13 @@ export function SendTransfer({
         setFailure('');
         setAttempt(attemptId);
         try {
-            const result = await invoke<SendResult>('send_file', { draftId: preview.id, attemptId, code });
+            const result = await invoke<SendResult>('send_file', {
+                draftId: preview.id, attemptId,
+                code: trust?.mode === 'code' ? code : null,
+                remember: trust?.mode === 'code' && remember,
+            });
             if (result === 'sent') {
-                notify({ text: `Sent ${preview.filename} to ${peer.name}.` });
+                notify({ text: `Sent ${preview.filename} to ${peerName}.` });
                 onSent();
                 close();
             } else {
@@ -417,7 +444,7 @@ export function SendTransfer({
 
     return (
         <Dialog titleId="send-title" onDismiss={() => { if (!attempt && !choosing) close(); }}>
-            <h2 id="send-title">{attempt ? 'Sending to' : 'Send to'} {peer.name}</h2>
+            <h2 id="send-title">{attempt ? 'Sending to' : 'Send to'} {peerName}</h2>
             {attempt ? (
                 <>
                     {preview && <p className="sending-file"><strong>{preview.filename}</strong></p>}
@@ -437,6 +464,12 @@ export function SendTransfer({
                 </>
             ) : (
                 <form className="send-form" onSubmit={send}>
+                    {!trust && !failure && <p role="status">Checking saved pairing…</p>}
+                    {trust?.mode === 'remembered' &&
+                        <p className="paired-status"><span className="symbol" aria-hidden="true">check</span> Paired device. Ready to send.</p>}
+                    {trust?.mode === 'changed' &&
+                        <p className="transfer-error" role="alert">This device’s identity changed. Verify it in person before using Paired devices to forget it and pair again.</p>}
+                    {trust?.mode === 'code' && <>
                     <div className="code-label">
                         <label htmlFor="peer-code">Receiver’s six-digit code</label>
                         <button type="button" className="paste-code" onClick={() => void pasteCode()}>Paste code</button>
@@ -453,6 +486,11 @@ export function SendTransfer({
                             aria-invalid={own} aria-describedby={own ? 'own-code-error' : undefined} />
                     </div>
                     {own && <p id="own-code-error" className="transfer-error">That’s this device’s code.</p>}
+                    <label className="pairing-choice">
+                        <input type="checkbox" checked={remember} onChange={event => setRemember(event.currentTarget.checked)} />
+                        <span>Remember this receiver if it approves pairing</span>
+                    </label>
+                    </>}
                     {preview && (
                         <div className="file-preview" aria-label="File preview">
                             <div className="preview-heading">
@@ -467,8 +505,8 @@ export function SendTransfer({
                     <div className="dialog-actions">
                         <button type="button" className="transfer-button subtle" disabled={choosing} onClick={close}>Cancel</button>
                         <button type="button" className={`transfer-button ${preview ? 'subtle' : ''}`}
-                            disabled={choosing} onClick={() => void choose()}>{preview ? 'Change file' : 'Choose file'}</button>
-                        {preview && <button className="transfer-button" disabled={choosing || !/^\d{6}$/.test(code)} type="submit">Send file</button>}
+                            disabled={choosing || !trust || trust.mode === 'changed'} onClick={() => void choose()}>{preview ? 'Change file' : 'Choose file'}</button>
+                        {preview && <button className="transfer-button" disabled={choosing || !ready} type="submit">Send file</button>}
                     </div>
                 </form>
             )}
