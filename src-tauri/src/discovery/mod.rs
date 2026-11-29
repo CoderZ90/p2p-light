@@ -8,7 +8,7 @@ use socket2::{Domain, Protocol, SockRef, Socket, Type};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io,
-    net::{Ipv4Addr, SocketAddrV4},
+    net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -43,6 +43,7 @@ mod tests {
             id: Uuid::new_v4(),
             name: "Broadcast smoke test".into(),
             platform: "test".into(),
+            transfer_port: None,
         };
         let beacon = protocol::encode(device.clone()).unwrap();
         sender
@@ -67,6 +68,7 @@ mod tests {
             id: Uuid::new_v4(),
             name: "Smoke A".into(),
             platform: "test".into(),
+            transfer_port: None,
         };
         let mut b = a.clone();
         b.id = Uuid::new_v4();
@@ -122,6 +124,13 @@ pub struct Snapshot {
 }
 
 impl State {
+    pub fn transfer_destination(&self, id: uuid::Uuid) -> Option<(String, SocketAddr)> {
+        let local = self.local.as_ref()?;
+        let peer = self.registry.find(id)?;
+        let port = peer.device.transfer_port?;
+        Some((local.name.clone(), SocketAddr::new(peer.address, port)))
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             local: self.local.clone(),

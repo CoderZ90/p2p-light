@@ -21,6 +21,11 @@ pub struct Peer {
 pub struct Registry(BTreeMap<Uuid, (Peer, Instant)>);
 
 impl Registry {
+    pub fn find(&self, id: Uuid) -> Option<&Peer> {
+        self.0
+            .get(&id)
+            .and_then(|(peer, seen)| (seen.elapsed() < EXPIRY).then_some(peer))
+    }
     pub fn observe(&mut self, device: Device, address: IpAddr, now: Instant) {
         if self.0.len() < LIMIT || self.0.contains_key(&device.id) {
             self.0.insert(device.id, (Peer { device, address }, now));
@@ -48,6 +53,7 @@ mod tests {
             id: Uuid::new_v4(),
             name: "a".into(),
             platform: "linux".into(),
+            transfer_port: None,
         };
         let addr = "192.0.2.1".parse().unwrap();
         for _ in 0..LIMIT {

@@ -8,6 +8,8 @@ pub struct Device {
     pub id: Uuid,
     pub name: String,
     pub platform: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_port: Option<u16>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -42,6 +44,7 @@ pub fn decode(data: &[u8], local: Uuid) -> Option<Device> {
         && b.version == 1
         && b.device.id != local
         && !b.device.id.is_nil()
+        && b.device.transfer_port != Some(0)
         && valid_name(&b.device.name)
         && valid_name(&b.device.platform))
     .then_some(b.device)
@@ -58,9 +61,23 @@ mod tests {
             id,
             name: "Desk".into(),
             platform: "linux".into(),
+            transfer_port: Some(47731),
         })
         .unwrap();
-        assert_eq!(decode(&packet, local).unwrap().id, id);
+        let decoded = decode(&packet, local).unwrap();
+        assert_eq!(decoded.id, id);
+        assert_eq!(decoded.transfer_port, Some(47731));
+        let mut legacy: serde_json::Value = serde_json::from_slice(&packet).unwrap();
+        legacy["device"]
+            .as_object_mut()
+            .unwrap()
+            .remove("transfer_port");
+        assert_eq!(
+            decode(&serde_json::to_vec(&legacy).unwrap(), local)
+                .unwrap()
+                .transfer_port,
+            None
+        );
         assert!(decode(&packet, id).is_none());
         for (field, value) in [
             ("protocol", serde_json::json!("other")),
