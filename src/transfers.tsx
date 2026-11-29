@@ -606,15 +606,44 @@ type Entry = {
     to: string;
     direction: 'sent' | 'received';
     timestamp: number;
+    batch_id?: string;
     saved_directory?: string;
 };
 type History = { entries: Entry[]; error: string | null };
 
-export function FolderAction({ historyId, notify }: { historyId: string; notify: Notify }) {
+function historyGroups(entries: Entry[]) {
+    const groups = new Map<string, Entry[]>();
+    for (const entry of entries) {
+        const key = entry.batch_id ? `${entry.direction}:${entry.batch_id}` : entry.id;
+        const group = groups.get(key);
+        if (group) group.push(entry);
+        else groups.set(key, [entry]);
+    }
+    return groups;
+}
+
+function HistoryTime({ timestamp }: { timestamp: number }) {
+    const date = new Date(timestamp * 1000);
+    return <time dateTime={date.toISOString()}>{date.toLocaleString([], {
+        dateStyle: 'medium', timeStyle: 'short',
+    })}</time>;
+}
+
+function HistoryDirection({ direction }: { direction: Entry['direction'] }) {
+    return <span className={`status history-direction ${direction}`}>
+        {direction === 'sent' ? 'Sent' : 'Received'}
+    </span>;
+}
+
+export function FolderAction({ historyId, notify, filename }: {
+    historyId: string;
+    notify: Notify;
+    filename?: string;
+}) {
     const label = isAndroid ? 'Save a copy' : 'Open saved folder';
     const Icon = isAndroid ? Download : FolderOpen;
     return (
-        <button className="folder-action" type="button" title={label} aria-label={label}
+        <button className="folder-action" type="button" title={label} aria-label={filename ? `${label} for ${filename}` : label}
             onClick={() => void invoke('open_saved_folder', { historyId })
                 .catch(error => notify({ text: String(error), error: true }))}>
             <Icon size={20} aria-hidden="true" />
@@ -669,39 +698,54 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
                     className="peer-list history-list"
                     aria-label="Transfer history"
                 >
-                    {history.entries.map((entry) => (
-                        <li className="peer history-entry" key={entry.id}>
-                            <span
-                                className={`status history-direction ${entry.direction}`}
-                            >
-                                {entry.direction === 'sent'
-                                    ? 'Sent'
-                                    : 'Received'}
-                            </span>
-                            <div className="peer-info">
-                                <strong>{entry.filename}</strong>
-                                <p>
-                                    From {entry.from} to {entry.to}
-                                </p>
-                            </div>
-                            <div className="history-meta">
-                                <time
-                                    dateTime={new Date(
-                                        entry.timestamp * 1000,
-                                    ).toISOString()}
-                                >
-                                    {new Date(
-                                        entry.timestamp * 1000,
-                                    ).toLocaleString([], {
-                                        dateStyle: 'medium',
-                                        timeStyle: 'short',
-                                    })}
-                                </time>
-                                <span>{fileSize(entry.size)}</span>
-                            </div>
-                            {entry.saved_directory && <FolderAction historyId={entry.id} notify={notify} />}
-                        </li>
-                    ))}
+                    {Array.from(historyGroups(history.entries), ([key, files]) => {
+                        const [entry] = files;
+                        const route = `From ${entry.from} to ${entry.to}`;
+                        if (files.length === 1) {
+                            return (
+                                <li className="peer history-entry" key={key}>
+                                    <HistoryDirection direction={entry.direction} />
+                                    <div className="peer-info">
+                                        <strong>{entry.filename}</strong>
+                                        <p>{route}</p>
+                                    </div>
+                                    <div className="history-meta">
+                                        <HistoryTime timestamp={entry.timestamp} />
+                                        <span>{fileSize(entry.size)}</span>
+                                    </div>
+                                    {entry.saved_directory && <FolderAction historyId={entry.id} notify={notify} filename={entry.filename} />}
+                                </li>
+                            );
+                        }
+                        const total = files.reduce((bytes, file) => bytes + file.size, 0);
+                        return (
+                            <li className="history-batch" key={key}>
+                                <details>
+                                    <summary className="history-batch-summary">
+                                        <HistoryDirection direction={entry.direction} />
+                                        <span className="history-batch-title">
+                                            <strong>{files.length} files</strong>
+                                            <span>{route}</span>
+                                        </span>
+                                        <span className="history-meta">
+                                            <HistoryTime timestamp={entry.timestamp} />
+                                            <span>{fileSize(total)}</span>
+                                        </span>
+                                        <span className="symbol batch-chevron" aria-hidden="true">expand_more</span>
+                                    </summary>
+                                    <ul className="history-batch-files" aria-label="Files in this transfer">
+                                        {files.map(file => (
+                                            <li key={file.id}>
+                                                <strong>{file.filename}</strong>
+                                                <small>{fileSize(file.size)}</small>
+                                                {file.saved_directory && <FolderAction historyId={file.id} notify={notify} filename={file.filename} />}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </details>
+                            </li>
+                        );
+                    })}
                 </ul>
             )}
         </section>
