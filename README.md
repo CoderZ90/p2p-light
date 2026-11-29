@@ -4,11 +4,11 @@ AirMesh discovers other AirMesh desktops and sends files over the local network.
 
 ## Send a file
 
-1. On the receiving PC, open **Device ID** and share the six-digit code with the sender through a trusted channel or in person.
-2. On the sending PC, select **Send** beside the receiving device. Type the code or paste it to fill all six slots, then choose a file. Review the preview and select **Send file** to make the request.
-3. On the receiving PC, review the request and choose a save location or decline it. AirMesh saves to a new filename. If the destination already exists, choose a different name.
+1. For an unpaired device, open **Device ID** on the receiving PC and share its six-digit code directly or through a trusted channel.
+2. On the sending PC, select **Send** beside the receiver. For a first transfer, enter its code and leave **Remember this receiver** selected if you want future sends to skip the code. Choose a file, review it, and select **Send file**.
+3. On the receiving PC, review the request. To approve the pairing, select **Remember this sender** before choosing **Accept and save**. Choose a new filename if the destination already exists.
 
-Both copies need the six-digit-code build to transfer files. Earlier versions can still appear as **Discovery only**. A device code expires ten minutes after generation. Open **Device ID** to get a new one. **History** shows the last 200 completed transfers on this device, including both device names and the filename. AirMesh stores this history locally.
+Both copies need the new build to remember a pairing. Pair each send direction once. A device code expires ten minutes after generation. Open **Device ID** to get a new one. **History** shows the last 200 completed transfers on this device, including both device names and the filename. AirMesh stores this history locally.
 
 Both PCs show bytes transferred, average speed, and an estimated time remaining. Use **Cancel transfer** on either PC to stop an in-progress transfer. A canceled upload discards the partial file on the receiver. Update both PCs for cancellation confirmation across the network.
 
@@ -61,13 +61,42 @@ The receiver derives a peer's address from the UDP datagram. Expiry uses time si
 
 A socket failure clears the stale registry and starts a fresh session. AirMesh checks adapter addresses on each heartbeat and keeps working if at least one announcement path succeeds. **Listening** means the socket is ready and the OS accepted an outgoing announcement. It does not confirm that another device received it. Wi-Fi client isolation and host firewall policy can block both paths.
 
-## Transfer protocol
+## Pairing and encrypted transfers
 
-Discovery announcements are visible on the LAN. The stable UUID and computer name are advertised in cleartext. Other participants can copy an ID or claim a name. Phase 2 adds an optional TCP port to the beacon. Each instance runs its own Axum HTTPS listener and selects an available port at launch.
+The receiver keeps a TLS identity in its per-user AirMesh data directory. Discovery advertises its certificate fingerprint and transfer port. The first send pins the presented certificate and uses the six-digit code in a SPAKE2 exchange bound to that fingerprint. AirMesh limits a code to twelve handshake attempts and a ten-minute lifetime. Open **Device ID** for a fresh code after it expires or reaches its attempt limit.
 
-The receiver generates an ephemeral TLS certificate and advertises its fingerprint with the transfer port. The sender pins the certificate in the TLS handshake. Before transferring file metadata, both sides prove they know the short device code using a SPAKE2 exchange tied to that certificate fingerprint. The receiver rate-limits pairing attempts. An incoming sender name is self-reported and shown as unverified.
+If both sides choose to remember the pairing, AirMesh derives a separate high-entropy credential from that first exchange and saves it locally. On later sends, the app checks the stored fingerprint and proves possession of the saved credential. It uses TLS 1.3 for offers and files, and the receiver still approves each file. A changed fingerprint blocks the send. Use **Paired devices** to forget a pairing, even while the other PC is offline.
 
-An offer carries a filename and byte count. Receiver approval issues a single-use upload ticket. The client streams the file over HTTPS in bounded chunks. The receiver streams into a temporary file in the selected directory, checks the exact byte count, and publishes it without overwriting an existing file. Incomplete or rejected uploads leave no finished file. Each instance handles one incoming and one outgoing transfer at a time.
+```mermaid
+sequenceDiagram
+    participant S as Sender PC
+    participant R as Receiver PC
+    R-->>S: LAN beacon with address and certificate fingerprint
+    alt First transfer
+        Note over S,R: Share the six-digit code directly
+        S->>R: Open pinned TLS 1.3 and prove knowledge of the code
+        R-->>S: Prove knowledge of the same code
+    else Remembered device
+        S->>R: Open TLS 1.3 with the saved fingerprint
+        S->>R: Prove possession of the saved credential
+        R-->>S: Prove possession of the same credential
+    end
+    S->>R: Encrypted file offer
+    R-->>S: User approves and issues a single-use upload ticket
+    opt Both approve remembering a first pairing
+        Note over S,R: Each PC stores the derived credential locally
+    end
+    S->>R: Encrypted file stream
+    R-->>S: Save confirmation
+```
+
+An offer carries a filename and byte count. The receiver streams into a temporary file in the selected directory, checks the exact byte count, and saves it without overwriting an existing file. Incomplete or rejected uploads leave no finished file. Each instance handles one incoming and one outgoing transfer at a time.
+
+### Security boundaries
+
+Discovery still reveals device names, addresses, and fingerprints to nearby systems. LAN observers may also see when devices communicate and how much traffic they exchange. File names and contents travel inside the authenticated TLS connection. A first-time sender name is self-reported. Verify the first code with the intended receiver directly or share it through a trusted channel.
+
+Saved pairings, device keys, transfer history, and completed files rely on the operating system’s per-user storage protections. A compromised endpoint can access files already present there. GitHub updater packages use a separate release signing key and Tauri verifies the signature before installing an update.
 
 ## Verification
 
@@ -77,7 +106,6 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 cargo test --locked --manifest-path src-tauri/Cargo.toml -- --ignored
 ```
 
-The default tests cover concurrent first launch, identity corruption, discovery wire validation, registry capacity, address changes, heartbeat refresh, expiry, and filename validation. The opt-in network tests also cover multicast and broadcast discovery, certificate pinning, receiver consent, overwrite protection, and a streamed upload with byte-for-byte verification.
+The default tests cover concurrent first launch, identity corruption, discovery wire validation, registry capacity, address changes, heartbeat refresh, expiry, and filename validation. The opt-in network tests also cover multicast and broadcast discovery, certificate pinning, receiver consent, overwrite protection, a streamed upload with byte-for-byte verification, and code-free sending after restart. They also check that a mismatched certificate and a revoked pairing fail closed.
 
 For a cross-machine check, use one Windows machine and one Linux machine on a multicast-capable LAN. Confirm both names appear, close one app, and allow up to 22 seconds for its row to disappear. Reopen it and expand **Device ID** to check persistence.
-
