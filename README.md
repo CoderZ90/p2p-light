@@ -32,6 +32,22 @@ The executable and packages are under `src-tauri/target/release/`. Use `--no-bun
 
 The installed app embeds its UI, fonts, and icons. Discovery and encrypted transfers use local traffic. Installing a missing desktop runtime or fetching updates can require internet access.
 
+## Android test build
+
+The ARM64 test APK runs on Android 7.0 or later with an up-to-date Android System WebView. Install it on your phone and open AirMesh on both devices while they’re on the same Wi-Fi network. If Android asks for local network access, allow it so AirMesh can discover and connect to nearby devices.
+
+Select **Choose files** in Send to open Android’s Files picker. On the receiving phone, select **Accept**, then use **Save a copy** in History to save a file to Downloads or another folder. AirMesh stores received files in its app storage until you save a copy. Keep the app open on both devices during testing.
+
+To build a test APK, set up Java, Android SDK platforms 36 and 37.0, the matching build tools, and NDK r28c using the [Tauri Android prerequisites](https://v2.tauri.app/start/prerequisites/#android). Then run:
+
+```sh
+rustup target add aarch64-linux-android
+npm ci
+npm run tauri -- android build --ci --debug --apk --target aarch64 -- --locked
+```
+
+Find the signed debug APK under `src-tauri/gen/android/app/build/outputs/apk/`.
+
 ## Private Windows updates
 
 The x64 Windows installer built by `scripts/release.ps1` checks the configured private GitHub repository after launch and every 30 minutes. It downloads only a newer release and verifies the installer with the bundled Tauri signing public key before running it. Windows closes AirMesh during installation. GitHub access is needed for updates. Local discovery works independently.
