@@ -13,6 +13,26 @@ npm run tauri -- dev
 
 To build a release executable on the target OS, run `npm run tauri -- build --no-bundle`. The executable is in `src-tauri/target/release/`. Running Vite alone previews the interface and displays a desktop-runtime message.
 
+## Private Windows updates
+
+The x64 Windows installer built by `scripts/release.ps1` checks the configured private GitHub repository after launch and every 30 minutes. It downloads only a newer release and verifies the installer with the bundled Tauri signing public key before running it. Windows closes AirMesh during installation. GitHub access is needed for updates. Local discovery works independently.
+
+Each tester installs the signed NSIS installer once, installs [GitHub CLI](https://cli.github.com/), and signs in using `gh auth login --hostname github.com --web` with a GitHub account that has access to the private repo. Restart AirMesh after installing GitHub CLI so it can find `gh.exe` on PATH. The updater reads the session from GitHub CLI at runtime. The installer contains no GitHub credential.
+
+### Publishing
+
+Use one signing key for all releases in this update channel. On a Windows build machine, generate it once if it does not already exist.
+
+```powershell
+$keyFolder = Join-Path $env:LOCALAPPDATA 'AirMeshReleaseSigning'
+New-Item -ItemType Directory -Force $keyFolder
+npm run tauri -- signer generate --write-keys (Join-Path $keyFolder 'airmesh.key')
+```
+
+For GitHub Actions, set the private repo's Actions secret `TAURI_SIGNING_PRIVATE_KEY` to the private key contents, and the Actions variable `AIRMESH_UPDATER_PUBLIC_KEY` to the contents of `airmesh.key.pub`. If the key is password-protected, set the `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secret as well. Run **Release AirMesh for Windows** from the Actions tab with a new version or push a version tag such as `v0.1.2`. GitHub builds and publishes the signed installer and update manifest to the same private repository. Keep the private key backed up outside Git.
+
+To build locally with GitHub publishing permissions, run `./scripts/release.ps1 -Version 0.1.2 -Repository CoderZ90/p2p-light -Publish`. Omit `-Publish` to package and sign without uploading. Use a higher version for each published release. Existing portable `airmesh.exe` copies require the one-time installer migration.
+
 ## How discovery works
 
 | Component | Responsibility |
