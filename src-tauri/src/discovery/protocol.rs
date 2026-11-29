@@ -12,6 +12,8 @@ pub struct Device {
     pub transfer_port: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer_fingerprint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_batch: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -69,6 +71,7 @@ mod tests {
             platform: "linux".into(),
             transfer_port: Some(47731),
             transfer_fingerprint: Some("0123456789abcdef0123456789abcdef".into()),
+            transfer_batch: None,
         })
         .unwrap();
         let decoded = decode(&packet, local).unwrap();

@@ -7,7 +7,12 @@ use discovery::{
     protocol::{valid_name, Device},
     Shared, Snapshot,
 };
-use tauri::Manager;
+use std::{
+    path::PathBuf,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+use tauri::{Emitter, Manager};
 use transfer::{
     Draft, HistorySnapshot, PairedDevice, Preview, SendResult, TransferSnapshot, Transfers,
     TrustStatus,
@@ -15,7 +20,16 @@ use transfer::{
 use uuid::Uuid;
 
 #[derive(Default)]
-struct Outgoing(tokio::sync::Mutex<Option<Draft>>);
+struct Outgoing(tokio::sync::Mutex<Vec<Draft>>);
+
+struct NativeDrop {
+    id: Uuid,
+    paths: Vec<PathBuf>,
+    at: Instant,
+}
+
+#[derive(Default)]
+struct Dropped(Mutex<Option<NativeDrop>>);
 
 #[tauri::command]
 async fn discovery_snapshot(state: tauri::State<'_, Shared>) -> Result<Snapshot, String> {
@@ -61,37 +75,156 @@ fn paired_devices(state: tauri::State<'_, Transfers>) -> Result<Vec<PairedDevice
     state.paired_devices()
 }
 
+async fn stage_files(
+    discovery: &Shared,
+    outgoing: &Outgoing,
+    peer_id: Uuid,
+    draft_id: Option<Uuid>,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<Preview>, String> {
+    let (_, peer) = discovery
+        .lock()
+        .await
+        .transfer_destination(peer_id)
+        .ok_or("This device is offline or unavailable for transfers.")?;
+    let mut queue = outgoing
+        .0
+        .try_lock()
+        .map_err(|_| "A transfer is in progress.")?;
+    let append = queue
+        .first()
+        .is_some_and(|draft| Some(draft.preview.id) == draft_id && draft.peer_id == peer_id);
+    let count = paths.len() + if append { queue.len() } else { 0 };
+    if count > transfer::MAX_FILES {
+        return Err(format!(
+            "Choose up to {} files at a time.",
+            transfer::MAX_FILES
+        ));
+    }
+    if count > 1 && !peer.supports_batch {
+        return Err("Update the receiving device to send multiple files at once.".into());
+    }
+    let mut staged: Vec<Draft> = Vec::new();
+    for path in paths {
+        let draft = Draft::prepare(path, peer_id).await?;
+        if staged
+            .iter()
+            .chain(queue.iter().filter(|_| append))
+            .any(|other| {
+                other.preview.filename.to_lowercase() == draft.preview.filename.to_lowercase()
+            })
+        {
+            return Err("Choose files with distinct names.".into());
+        }
+        staged.push(draft);
+    }
+    if !append {
+        queue.clear();
+    }
+    queue.extend(staged);
+    Ok(queue.iter().map(|draft| draft.preview.clone()).collect())
+}
+
 #[tauri::command]
 async fn choose_file(
     window: tauri::WebviewWindow,
     discovery: tauri::State<'_, Shared>,
     outgoing: tauri::State<'_, Outgoing>,
     peer_id: Uuid,
-) -> Result<Option<Preview>, String> {
-    let mut slot = outgoing
-        .0
-        .try_lock()
-        .map_err(|_| "An outgoing transfer is already in progress.")?;
-    if discovery
-        .lock()
-        .await
-        .transfer_destination(peer_id)
-        .is_none()
-    {
-        return Err(
-            "This device is offline or does not support this version of file transfers.".into(),
-        );
-    }
-    let dialog = rfd::AsyncFileDialog::new()
+    draft_id: Option<Uuid>,
+) -> Result<Option<Vec<Preview>>, String> {
+    let Some(files) = rfd::AsyncFileDialog::new()
         .set_parent(&window)
-        .set_title("Choose a file to send");
-    let Some(file) = dialog.pick_file().await else {
+        .set_title("Choose files to send")
+        .pick_files()
+        .await
+    else {
         return Ok(None);
     };
-    let draft = Draft::prepare(file.path().to_owned(), peer_id).await?;
-    let preview = draft.preview.clone();
-    *slot = Some(draft);
-    Ok(Some(preview))
+    stage_files(
+        &discovery,
+        &outgoing,
+        peer_id,
+        draft_id,
+        files.iter().map(|file| file.path().to_owned()).collect(),
+    )
+    .await
+    .map(Some)
+}
+
+#[tauri::command]
+async fn stage_dropped_files(
+    discovery: tauri::State<'_, Shared>,
+    outgoing: tauri::State<'_, Outgoing>,
+    dropped: tauri::State<'_, Dropped>,
+    peer_id: Uuid,
+    draft_id: Option<Uuid>,
+    drop_id: Uuid,
+) -> Result<Vec<Preview>, String> {
+    let paths = {
+        let mut slot = dropped.0.lock().unwrap();
+        if !slot
+            .as_ref()
+            .is_some_and(|drop| drop.id == drop_id && drop.at.elapsed() < Duration::from_secs(30))
+        {
+            return Err("This drop has expired. Drop the files again.".into());
+        }
+        slot.take().unwrap().paths
+    };
+    stage_files(&discovery, &outgoing, peer_id, draft_id, paths).await
+}
+
+#[tauri::command]
+async fn file_preview(
+    outgoing: tauri::State<'_, Outgoing>,
+    draft_id: Uuid,
+) -> Result<Preview, String> {
+    let queue = outgoing
+        .0
+        .try_lock()
+        .map_err(|_| "A transfer is in progress.")?;
+    let draft = queue
+        .iter()
+        .find(|draft| draft.preview.id == draft_id)
+        .cloned()
+        .ok_or("Choose a file to preview.")?;
+    drop(queue);
+    draft.preview().await
+}
+
+#[tauri::command]
+async fn open_saved_folder(
+    state: tauri::State<'_, Transfers>,
+    history_id: Uuid,
+) -> Result<(), String> {
+    let directory = state.saved_directory(history_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if !directory.is_absolute() || !directory.is_dir() {
+            return Err("The saved folder is no longer available.".into());
+        }
+        #[cfg(target_os = "windows")]
+        let opener = std::env::var_os("SystemRoot")
+            .map(PathBuf::from)
+            .ok_or("Could not find Windows Explorer.")?
+            .join("explorer.exe");
+        #[cfg(target_os = "macos")]
+        let opener = "/usr/bin/open";
+        #[cfg(target_os = "linux")]
+        let opener = "xdg-open";
+        let mut command = std::process::Command::new(opener);
+        command.arg(directory);
+        #[cfg(target_os = "windows")]
+        let opened = command.spawn().is_ok();
+        #[cfg(not(target_os = "windows"))]
+        let opened = command.status().is_ok_and(|status| status.success());
+        if opened {
+            Ok(())
+        } else {
+            Err("Could not open the saved folder.".into())
+        }
+    })
+    .await
+    .map_err(|_| "Could not open the saved folder.")?
 }
 
 #[tauri::command]
@@ -104,40 +237,31 @@ async fn send_file(
     code: Option<String>,
     remember: bool,
 ) -> Result<SendResult, String> {
-    let mut slot = outgoing
+    let mut queue = outgoing
         .0
         .try_lock()
         .map_err(|_| "An outgoing transfer is already in progress.")?;
-    let draft = slot
-        .as_ref()
+    let first = queue
+        .first()
         .filter(|draft| draft.preview.id == draft_id)
         .ok_or("Choose a file to preview first.")?;
     let (sender, destination) = discovery
         .lock()
         .await
-        .transfer_destination(draft.peer_id)
-        .ok_or("This device is offline or does not support this version of file transfers.")?;
-    let job = transfers.begin_send(attempt_id, draft, destination.name.clone());
+        .transfer_destination(first.peer_id)
+        .ok_or("This device is offline or unavailable for transfers.")?;
+    let job = transfers.begin_send(attempt_id, &queue, destination.name.clone());
     let result = transfer::send(
         &destination,
         code.as_deref(),
         remember,
         &sender,
-        draft,
+        &queue,
         &job,
     )
     .await?;
-    if result == SendResult::Sent {
-        transfers.record_sent(
-            draft.preview.filename.clone(),
-            draft.preview.size,
-            sender.name,
-            transfers
-                .trust_status(destination.id, &destination.fingerprint)
-                .name
-                .unwrap_or(destination.name),
-        );
-        *slot = None;
+    if matches!(result, SendResult::Sent | SendResult::Partial { .. }) {
+        queue.clear();
     }
     Ok(result)
 }
@@ -167,12 +291,21 @@ async fn decide_transfer(
     let offer = state
         .pending(offer_id)
         .ok_or("This transfer request has already expired.")?;
-    let dialog = rfd::AsyncFileDialog::new()
-        .set_parent(&window)
-        .set_title("Save incoming file")
-        .set_file_name(&offer.filename);
-    if let Some(file) = dialog.save_file().await {
-        state.decide(offer_id, Some(file.path().to_owned()), remember)?;
+    let dialog = rfd::AsyncFileDialog::new().set_parent(&window);
+    let location = if offer.files.len() > 1 {
+        dialog
+            .set_title("Choose where to save incoming files")
+            .pick_folder()
+            .await
+    } else {
+        dialog
+            .set_title("Save incoming file")
+            .set_file_name(&offer.filename)
+            .save_file()
+            .await
+    };
+    if let Some(location) = location {
+        state.decide(offer_id, Some(location.path().to_owned()), remember)?;
         return Ok(true);
     }
     Ok(false)
@@ -183,6 +316,25 @@ fn main() {
         .manage(Shared::default())
         .manage(Transfers::default())
         .manage(Outgoing::default())
+        .manage(Dropped::default())
+        .on_webview_event(|webview, event| {
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if !paths.is_empty() {
+                    let id = Uuid::new_v4();
+                    let paths = paths
+                        .iter()
+                        .take(transfer::MAX_FILES + 1)
+                        .cloned()
+                        .collect();
+                    *webview.state::<Dropped>().0.lock().unwrap() = Some(NativeDrop {
+                        id,
+                        paths,
+                        at: Instant::now(),
+                    });
+                    let _ = webview.emit("airmesh-files-dropped", id);
+                }
+            }
+        })
         .setup(|app| {
             let state = app.state::<Shared>().inner().clone();
             let mut device = app
@@ -205,6 +357,7 @@ fn main() {
                     platform: std::env::consts::OS.into(),
                     transfer_port: None,
                     transfer_fingerprint: None,
+                    transfer_batch: None,
                 });
             let service = app.state::<Transfers>().inner().clone();
             if let Ok(dir) = app.path().app_data_dir() {
@@ -216,6 +369,7 @@ fn main() {
                         Ok((port, fingerprint)) => {
                             local.transfer_port = Some(port);
                             local.transfer_fingerprint = Some(fingerprint);
+                            local.transfer_batch = Some(true);
                         }
                         Err(error) => {
                             service.fail(format!("Could not start file transfers: {error}"));
@@ -240,6 +394,9 @@ fn main() {
             forget_device,
             paired_devices,
             choose_file,
+            stage_dropped_files,
+            file_preview,
+            open_saved_folder,
             send_file,
             cancel_send,
             cancel_receive,

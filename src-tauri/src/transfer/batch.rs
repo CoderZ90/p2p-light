@@ -1,0 +1,171 @@
+use super::{history, wire, Incoming, Meter, Notice, Offer, State};
+use serde::{Deserialize, Serialize};
+use std::{collections::HashSet, path::PathBuf, time::Instant};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+pub const MAX_FILES: usize = 24;
+pub(super) const PARALLEL_FILES: usize = 3;
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct FileSpec {
+    pub filename: String,
+    pub size: u64,
+}
+
+pub(super) fn valid_manifest(files: &[FileSpec]) -> bool {
+    let mut names = HashSet::new();
+    !files.is_empty()
+        && files.len() <= MAX_FILES
+        && files.iter().all(|file| {
+            wire::valid_filename(&file.filename)
+                && file.size <= wire::FILE_LIMIT
+                && names.insert(file.filename.to_lowercase())
+        })
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) enum FileState {
+    Waiting,
+    Writing,
+    Saved,
+    Failed,
+}
+
+pub(super) struct Slot {
+    pub path: PathBuf,
+    pub state: FileState,
+}
+
+pub(super) struct Batch {
+    pub offer: Offer,
+    pub ticket: Uuid,
+    pub slots: Vec<Slot>,
+    pub cancel: CancellationToken,
+    pub meter: Meter,
+    pub deadline: Instant,
+    pub last_saved_entry: Option<Uuid>,
+    pub error: Option<String>,
+}
+
+impl Batch {
+    pub fn new(offer: Offer, ticket: Uuid, paths: Vec<PathBuf>) -> Self {
+        Self {
+            offer,
+            ticket,
+            slots: paths
+                .into_iter()
+                .map(|path| Slot {
+                    path,
+                    state: FileState::Waiting,
+                })
+                .collect(),
+            cancel: CancellationToken::new(),
+            meter: Meter::default(),
+            deadline: Instant::now() + wire::START_TIMEOUT,
+            last_saved_entry: None,
+            error: None,
+        }
+    }
+
+    pub fn writing(&self) -> usize {
+        self.slots
+            .iter()
+            .filter(|slot| slot.state == FileState::Writing)
+            .count()
+    }
+}
+
+impl State {
+    pub(super) fn active_batch(&mut self, ticket: Uuid) -> Option<&mut Batch> {
+        match &mut self.incoming {
+            Some(Incoming::Active(batch)) if batch.ticket == ticket => Some(batch),
+            _ => None,
+        }
+    }
+
+    pub(super) fn finish_batch(&mut self) {
+        let Some(Incoming::Active(batch)) = &self.incoming else {
+            return;
+        };
+        if batch.writing() != 0 {
+            return;
+        }
+        let saved = batch
+            .slots
+            .iter()
+            .filter(|slot| slot.state == FileState::Saved)
+            .count();
+        let total = batch.slots.len();
+        let canceled = batch.cancel.is_cancelled();
+        let expired = batch.deadline <= Instant::now();
+        if !canceled
+            && !expired
+            && batch
+                .slots
+                .iter()
+                .any(|slot| slot.state == FileState::Waiting)
+        {
+            return;
+        }
+        if saved == total {
+            self.last_received = Some(batch.offer.id);
+        }
+        if canceled {
+            self.last_canceled_ticket = Some(batch.ticket);
+        }
+        let text = if saved == total && total == 1 {
+            format!("Saved {}.", batch.offer.filename)
+        } else if saved == total {
+            format!("Saved all {total} files.")
+        } else if canceled && saved == 0 {
+            format!("Canceled receiving {}.", batch.offer.filename)
+        } else if canceled {
+            format!("Canceled the transfer. Kept {saved} of {total} files.")
+        } else if saved == 0 {
+            batch
+                .error
+                .clone()
+                .unwrap_or_else(|| "The sender did not finish in time.".into())
+        } else {
+            format!("Saved {saved} of {total} files. The rest did not finish.")
+        };
+        self.last_files = Some((
+            batch.ticket,
+            batch
+                .slots
+                .iter()
+                .map(|slot| slot.state == FileState::Saved)
+                .collect(),
+        ));
+        self.notice = Some(
+            Notice::new(text, saved < total && !canceled).with_location(batch.last_saved_entry),
+        );
+        self.incoming = None;
+    }
+
+    pub(super) fn save_entry(&mut self, ticket: Uuid, index: usize, path: &std::path::Path) {
+        let recipient = self.local_name.clone();
+        let Some(batch) = self.active_batch(ticket) else {
+            return;
+        };
+        let file = &batch.offer.files[index];
+        let filename = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&file.filename);
+        let entry = history::Entry::new(
+            filename.to_owned(),
+            file.size,
+            batch.offer.sender.clone(),
+            recipient,
+            history::Direction::Received,
+        )
+        .with_location(path);
+        batch.last_saved_entry = entry.saved_directory.as_ref().map(|_| entry.id);
+        batch.slots[index].state = FileState::Saved;
+        batch.deadline = Instant::now() + wire::START_TIMEOUT;
+        self.history.record(entry);
+        self.finish_batch();
+    }
+}

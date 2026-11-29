@@ -45,6 +45,7 @@ mod tests {
             platform: "test".into(),
             transfer_port: None,
             transfer_fingerprint: None,
+            transfer_batch: None,
         };
         let beacon = protocol::encode(device.clone()).unwrap();
         sender
@@ -71,6 +72,7 @@ mod tests {
             platform: "test".into(),
             transfer_port: None,
             transfer_fingerprint: None,
+            transfer_batch: None,
         };
         let mut b = a.clone();
         b.id = Uuid::new_v4();
@@ -130,6 +132,7 @@ pub struct TransferPeer {
     pub name: String,
     pub address: SocketAddr,
     pub fingerprint: String,
+    pub supports_batch: bool,
 }
 
 impl State {
@@ -148,6 +151,7 @@ impl State {
                 name: peer.device.name.clone(),
                 address: SocketAddr::new(peer.address, port),
                 fingerprint,
+                supports_batch: peer.device.transfer_batch == Some(true),
             },
         ))
     }

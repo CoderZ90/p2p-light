@@ -23,7 +23,7 @@ pub(super) struct Progress {
 
 impl Meter {
     pub fn start(&mut self) {
-        self.started = Some(Instant::now());
+        self.started.get_or_insert_with(Instant::now);
     }
 
     pub fn add_bytes(&mut self, length: usize) {

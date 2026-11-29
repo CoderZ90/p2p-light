@@ -1,3 +1,4 @@
+mod batch;
 mod draft;
 mod history;
 mod pair;
@@ -36,6 +37,7 @@ struct State {
     last_received: Option<Uuid>,
     last_canceled: Option<Uuid>,
     last_canceled_ticket: Option<Uuid>,
+    last_files: Option<(Uuid, Vec<bool>)>,
     notice: Option<Notice>,
 }
 
@@ -44,13 +46,8 @@ impl State {
         if matches!(&self.incoming, Some(Incoming::Pending { decision, .. }) if decision.is_closed())
         {
             self.incoming = None;
-        } else if matches!(&self.incoming, Some(Incoming::Ready { deadline, .. }) if *deadline <= Instant::now())
-        {
-            self.incoming = None;
-            self.notice = Some(Notice::new(
-                "The sender did not start the transfer in time.".into(),
-                true,
-            ));
+        } else {
+            self.finish_batch();
         }
     }
 
@@ -59,20 +56,18 @@ impl State {
             return false;
         };
         let offer = match incoming {
-            Incoming::Ready { offer, .. }
-            | Incoming::Pending { offer, .. }
-            | Incoming::Writing { offer, .. } => offer,
+            Incoming::Pending { offer, .. } => offer,
+            Incoming::Active(batch) => &batch.offer,
         };
         if offer.id != id {
             return false;
         }
         self.last_canceled = Some(id);
-        if let Incoming::Writing { cancel, .. } = incoming {
-            cancel.cancel();
+        if let Incoming::Active(batch) = incoming {
+            batch.cancel.cancel();
+            self.last_canceled_ticket = Some(batch.ticket);
+            self.finish_batch();
         } else {
-            if let Incoming::Ready { ticket, .. } = incoming {
-                self.last_canceled_ticket = Some(*ticket);
-            }
             self.notice = Some(Notice::new(
                 format!("Canceled receiving {}.", offer.filename),
                 false,
@@ -89,17 +84,7 @@ enum Incoming {
         decision: oneshot::Sender<Option<wire::Acceptance>>,
         grant: Option<(Uuid, trust::Secret)>,
     },
-    Ready {
-        offer: Offer,
-        destination: PathBuf,
-        ticket: Uuid,
-        deadline: Instant,
-    },
-    Writing {
-        offer: Offer,
-        meter: Meter,
-        cancel: CancellationToken,
-    },
+    Active(batch::Batch),
 }
 
 struct SendStatus {
@@ -128,6 +113,7 @@ pub enum SendResult {
     Sent,
     Canceled,
     CancellationUnconfirmed,
+    Partial { sent: usize, total: usize },
 }
 
 #[derive(Clone, Serialize)]
@@ -136,6 +122,7 @@ pub struct Offer {
     pub sender: String,
     pub filename: String,
     pub size: u64,
+    pub files: Vec<batch::FileSpec>,
     pub sender_verified: bool,
     pub can_remember: bool,
 }
@@ -161,6 +148,7 @@ struct Notice {
     id: Uuid,
     text: String,
     error: bool,
+    history_id: Option<Uuid>,
 }
 
 impl Notice {
@@ -169,7 +157,13 @@ impl Notice {
             id: Uuid::new_v4(),
             text,
             error,
+            history_id: None,
         }
+    }
+
+    fn with_location(mut self, id: Option<Uuid>) -> Self {
+        self.history_id = id;
+        self
     }
 }
 
@@ -228,15 +222,15 @@ impl Transfers {
                 _ => None,
             },
             receiving: match &state.incoming {
-                Some(Incoming::Ready { offer, .. }) => Some(Meter::default().snapshot(
-                    offer.id,
-                    &offer.filename,
-                    &offer.sender,
-                    offer.size,
-                    now,
-                )),
-                Some(Incoming::Writing { offer, meter, .. }) => {
-                    Some(meter.snapshot(offer.id, &offer.filename, &offer.sender, offer.size, now))
+                Some(Incoming::Active(batch)) => {
+                    let offer = &batch.offer;
+                    Some(batch.meter.snapshot(
+                        offer.id,
+                        &offer.filename,
+                        &offer.sender,
+                        offer.size,
+                        now,
+                    ))
                 }
                 _ => None,
             },
@@ -253,12 +247,12 @@ impl Transfers {
         }
     }
 
-    pub fn begin_send(&self, id: Uuid, draft: &Draft, peer: String) -> SendJob {
+    pub fn begin_send(&self, id: Uuid, files: &[Draft], peer: String) -> SendJob {
         let status = Arc::new(SendStatus {
             id,
             peer,
-            filename: draft.preview.filename.clone(),
-            size: draft.preview.size,
+            filename: batch_label(files.len(), &files[0].preview.filename),
+            size: files.iter().map(|file| file.preview.size).sum(),
             meter: Arc::new(Mutex::new(Meter::default())),
             cancel: CancellationToken::new(),
         });
@@ -344,14 +338,13 @@ impl Transfers {
         }
     }
 
-    pub fn record_sent(&self, filename: String, size: u64, sender: String, recipient: String) {
-        self.0.lock().unwrap().history.record(history::Entry::new(
-            filename,
-            size,
-            sender,
-            recipient,
-            history::Direction::Sent,
-        ));
+    pub fn saved_directory(&self, id: Uuid) -> Result<PathBuf, String> {
+        self.0
+            .lock()
+            .unwrap()
+            .history
+            .saved_directory(id)
+            .ok_or_else(|| "There is no saved folder for this transfer.".into())
     }
 
     pub fn pending(&self, id: Uuid) -> Option<Offer> {
@@ -367,11 +360,6 @@ impl Transfers {
         destination: Option<PathBuf>,
         remember: bool,
     ) -> Result<(), String> {
-        if let Some(path) = &destination {
-            if path.try_exists().map_err(|error| error.to_string())? {
-                return Err("A file already exists there. Choose a new filename.".into());
-            }
-        }
         let mut state = self.0.lock().unwrap();
         let Some(Incoming::Pending {
             offer,
@@ -384,6 +372,28 @@ impl Transfers {
         if offer.id != id || decision.is_closed() {
             return Err("This transfer request has already expired.".into());
         }
+        let paths = if let Some(destination) = &destination {
+            let paths = if offer.files.len() == 1 {
+                vec![destination.clone()]
+            } else {
+                if !destination.is_dir() {
+                    return Err("Choose a folder for the incoming files.".into());
+                }
+                offer
+                    .files
+                    .iter()
+                    .map(|file| destination.join(&file.filename))
+                    .collect()
+            };
+            for path in &paths {
+                if path.try_exists().map_err(|error| error.to_string())? {
+                    return Err("A file already exists there. Choose a different location.".into());
+                }
+            }
+            Some(paths)
+        } else {
+            None
+        };
         let grant_saved =
             if let Some((peer_id, secret)) = grant.filter(|_| remember && destination.is_some()) {
                 state
@@ -406,7 +416,7 @@ impl Transfers {
             offer, decision, ..
         }) = state.incoming.take()
         {
-            if let Some(destination) = destination {
+            if let Some(paths) = paths {
                 let ticket = Uuid::new_v4();
                 let acceptance = if grant_saved {
                     wire::Acceptance::Remembered { ticket }
@@ -416,12 +426,7 @@ impl Transfers {
                 if decision.send(Some(acceptance)).is_err() {
                     return Err("The sender disconnected. Ask them to try again.".into());
                 }
-                state.incoming = Some(Incoming::Ready {
-                    offer,
-                    destination,
-                    ticket,
-                    deadline: Instant::now() + wire::START_TIMEOUT,
-                });
+                state.incoming = Some(Incoming::Active(batch::Batch::new(offer, ticket, paths)));
             } else {
                 let _ = decision.send(None);
             }
@@ -430,6 +435,15 @@ impl Transfers {
     }
 }
 
+fn batch_label(count: usize, single_name: &str) -> String {
+    if count == 1 {
+        single_name.to_owned()
+    } else {
+        format!("{count} files")
+    }
+}
+
+pub use batch::MAX_FILES;
 pub use draft::{Draft, Preview};
 pub use trust::PairedDevice;
 pub use wire::send;

@@ -10,13 +10,15 @@ const LIMIT: usize = 200;
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Entry {
-    id: Uuid,
+    pub id: Uuid,
     filename: String,
     size: u64,
     from: String,
     to: String,
     direction: Direction,
     timestamp: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) saved_directory: Option<PathBuf>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -45,7 +47,16 @@ impl Entry {
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs(),
+            saved_directory: None,
         }
+    }
+
+    pub fn with_location(mut self, file: &Path) -> Self {
+        self.saved_directory = file
+            .parent()
+            .filter(|dir| dir.is_absolute() && dir.to_str().is_some())
+            .map(Path::to_owned);
+        self
     }
 }
 
@@ -89,8 +100,23 @@ impl History {
         self.entries.clone()
     }
 
+    pub fn saved_directory(&self, id: Uuid) -> Option<PathBuf> {
+        self.entries
+            .iter()
+            .find(|entry| entry.id == id)?
+            .saved_directory
+            .clone()
+    }
+
     pub fn record(&mut self, entry: Entry) {
-        self.entries.insert(0, entry);
+        self.record_all(vec![entry]);
+    }
+
+    pub fn record_all(&mut self, entries: Vec<Entry>) {
+        if entries.is_empty() {
+            return;
+        }
+        self.entries.splice(..0, entries.into_iter().rev());
         self.entries.truncate(LIMIT);
         if let Some(path) = &self.path {
             let result = (|| -> io::Result<()> {

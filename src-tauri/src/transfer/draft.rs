@@ -14,6 +14,7 @@ pub struct Preview {
     truncated: bool,
 }
 
+#[derive(Clone)]
 pub struct Draft {
     pub preview: Preview,
     pub peer_id: Uuid,
@@ -27,7 +28,7 @@ impl Draft {
             .file_name()
             .and_then(|name| name.to_str())
             .filter(|name| super::wire::valid_filename(name))
-            .ok_or("Choose a file with a name supported on Windows and Linux.")?
+            .ok_or("Choose a file with a name supported across desktop platforms.")?
             .to_owned();
         if !tokio::fs::metadata(&path)
             .await
@@ -43,19 +44,30 @@ impl Draft {
         if size > super::wire::FILE_LIMIT {
             return Err("This file is larger than 1 TiB.".into());
         }
-        let extension = path
+        Ok(Self {
+            preview: Preview {
+                id: Uuid::new_v4(),
+                filename,
+                size,
+                image: None,
+                text: None,
+                truncated: false,
+            },
+            peer_id,
+            path,
+            modified,
+        })
+    }
+
+    pub async fn preview(&self) -> Result<Preview, String> {
+        let extension = self
+            .path
             .extension()
             .and_then(|ext| ext.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        let mut preview = Preview {
-            id: Uuid::new_v4(),
-            filename,
-            size,
-            image: None,
-            text: None,
-            truncated: false,
-        };
+        let mut preview = self.preview.clone();
+        let size = preview.size;
         let image_type = match extension.as_str() {
             "png" => Some("image/png"),
             "jpg" | "jpeg" => Some("image/jpeg"),
@@ -63,6 +75,7 @@ impl Draft {
             _ => None,
         };
         if let Some(mime) = image_type.filter(|_| size <= 2 * 1024 * 1024) {
+            let file = self.open().await?;
             let mut data = Vec::new();
             file.take(size)
                 .read_to_end(&mut data)
@@ -70,6 +83,7 @@ impl Draft {
                 .map_err(|err| err.to_string())?;
             preview.image = Some(format!("data:{mime};base64,{}", STANDARD.encode(&data)));
         } else if matches!(extension.as_str(), "txt" | "md" | "log" | "csv" | "json") {
+            let file = self.open().await?;
             let mut data = Vec::new();
             file.take(4096)
                 .read_to_end(&mut data)
@@ -78,12 +92,7 @@ impl Draft {
             preview.text = Some(String::from_utf8_lossy(&data).into_owned());
             preview.truncated = size > data.len() as u64;
         }
-        Ok(Self {
-            preview,
-            peer_id,
-            path,
-            modified,
-        })
+        Ok(preview)
     }
 
     pub async fn open(&self) -> Result<File, String> {
@@ -117,7 +126,10 @@ mod tests {
         let path = directory.path().join("notes.txt");
         tokio::fs::write(&path, "Dinner at 7").await.unwrap();
         let draft = Draft::prepare(path.clone(), Uuid::new_v4()).await.unwrap();
-        assert_eq!(draft.preview.text.as_deref(), Some("Dinner at 7"));
+        assert_eq!(
+            draft.preview().await.unwrap().text.as_deref(),
+            Some("Dinner at 7")
+        );
         assert!(draft.open().await.is_ok());
         tokio::fs::write(path, "A longer replacement")
             .await
