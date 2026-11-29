@@ -206,7 +206,8 @@ To build locally with GitHub publishing permissions, run `./scripts/release.ps1 
 ---
 
 <div align="center">
-
-**And Yes AI was used in the development of this project (:D well i had tokens left so why not its just a side project made for myself but feel free to contribute and star the repo if you liked it.**
+**Disclaimer: **
+Lol this was my first time coding something with AI and it was fun though learned a lot of things (didnt vibecode it XD.. learned everything on the way because i like knowing how computers work and trying different things)
+**And Yes AI was used in the development of this project ( :D well i had tokens left so why not its just a side project made for myself but feel free to contribute and star the repo if you liked it.**
 
 </div>
