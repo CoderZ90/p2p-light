@@ -81,11 +81,7 @@ impl ServerCertVerifier for PinnedCertificate {
     }
 }
 
-pub fn client(receive_code: &str) -> Result<reqwest::Client, String> {
-    let expected = receive_code.replace(['-', ' '], "").to_ascii_lowercase();
-    if expected.len() != 32 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err("Enter the 32-character code shown on the receiving device.".into());
-    }
+pub fn client(fingerprint: &str) -> Result<reqwest::Client, String> {
     let provider = rustls::crypto::ring::default_provider();
     let algorithms = provider.signature_verification_algorithms;
     let config = ClientConfig::builder_with_provider(Arc::new(provider))
@@ -93,7 +89,7 @@ pub fn client(receive_code: &str) -> Result<reqwest::Client, String> {
         .map_err(|err| err.to_string())?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(PinnedCertificate {
-            expected,
+            expected: fingerprint.to_owned(),
             algorithms,
         }))
         .with_no_client_auth();

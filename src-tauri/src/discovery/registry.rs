@@ -54,6 +54,7 @@ mod tests {
             name: "a".into(),
             platform: "linux".into(),
             transfer_port: None,
+            transfer_fingerprint: None,
         };
         let addr = "192.0.2.1".parse().unwrap();
         for _ in 0..LIMIT {

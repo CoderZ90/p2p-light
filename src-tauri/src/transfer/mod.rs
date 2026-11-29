@@ -1,3 +1,6 @@
+mod draft;
+mod history;
+mod pair;
 mod tls;
 mod wire;
 
@@ -5,7 +8,7 @@ use axum_server::tls_rustls::RustlsConfig;
 use serde::Serialize;
 use std::{
     net::TcpListener,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Instant,
 };
@@ -17,10 +20,13 @@ pub struct Transfers(Arc<Mutex<State>>);
 
 #[derive(Default)]
 struct State {
-    code: Option<String>,
+    fingerprint: Option<String>,
+    pairing: pair::Pairing,
+    local_name: String,
+    history: history::History,
     error: Option<String>,
     incoming: Option<Incoming>,
-    notice: Option<String>,
+    notice: Option<Notice>,
 }
 
 impl State {
@@ -31,7 +37,10 @@ impl State {
         } else if matches!(&self.incoming, Some(Incoming::Ready { deadline, .. }) if *deadline <= Instant::now())
         {
             self.incoming = None;
-            self.notice = Some("The sender did not start the transfer in time.".into());
+            self.notice = Some(Notice::new(
+                "The sender did not start the transfer in time.".into(),
+                true,
+            ));
         }
     }
 }
@@ -67,12 +76,35 @@ pub struct TransferSnapshot {
     error: Option<String>,
     offer: Option<Offer>,
     receiving: Option<(Offer, u64)>,
-    notice: Option<String>,
+    notice: Option<Notice>,
+}
+
+#[derive(Clone, Serialize)]
+struct Notice {
+    id: Uuid,
+    text: String,
+    error: bool,
+}
+
+impl Notice {
+    fn new(text: String, error: bool) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            text,
+            error,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct HistorySnapshot {
+    entries: Vec<history::Entry>,
+    error: Option<String>,
 }
 
 impl Transfers {
-    pub async fn listen(&self) -> Result<u16, String> {
-        let (code, tls) = tls::server()?;
+    pub async fn listen(&self, local_name: String) -> Result<(u16, String), String> {
+        let (fingerprint, tls) = tls::server()?;
         let listener = TcpListener::bind(("0.0.0.0", 0)).map_err(|err| err.to_string())?;
         listener
             .set_nonblocking(true)
@@ -81,7 +113,11 @@ impl Transfers {
         let server =
             axum_server::from_tcp_rustls(listener, RustlsConfig::from_config(Arc::new(tls)))
                 .map_err(|err| err.to_string())?;
-        self.0.lock().unwrap().code = Some(code);
+        {
+            let mut state = self.0.lock().unwrap();
+            state.fingerprint = Some(fingerprint.clone());
+            state.local_name = local_name;
+        }
         let service = self.clone();
         tauri::async_runtime::spawn(async move {
             let result = server
@@ -89,12 +125,12 @@ impl Transfers {
                 .await;
             service.fail(format!("Transfer listener stopped: {:?}", result.err()));
         });
-        Ok(port)
+        Ok((port, fingerprint))
     }
 
     pub fn fail(&self, error: String) {
         let mut state = self.0.lock().unwrap();
-        state.code = None;
+        state.fingerprint = None;
         state.error = Some(error);
     }
 
@@ -102,7 +138,11 @@ impl Transfers {
         let mut state = self.0.lock().unwrap();
         state.expire_offer();
         TransferSnapshot {
-            code: state.code.clone(),
+            code: state
+                .fingerprint
+                .as_ref()
+                .and_then(|_| state.pairing.active_code())
+                .map(str::to_owned),
             error: state.error.clone(),
             offer: match &state.incoming {
                 Some(Incoming::Pending { offer, .. }) => Some(offer.clone()),
@@ -115,6 +155,46 @@ impl Transfers {
             },
             notice: state.notice.clone(),
         }
+    }
+
+    pub fn share_code(&self) -> Result<String, String> {
+        let mut state = self.0.lock().unwrap();
+        if state.fingerprint.is_none() {
+            return Err("File transfers are unavailable.".into());
+        }
+        state.pairing.share_code()
+    }
+
+    pub fn check_send_code(&self, code: &str) -> Result<(), String> {
+        if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err("Enter the six-digit code on the receiving device.".into());
+        }
+        if self.0.lock().unwrap().pairing.is_own_code(code) {
+            return Err("That is this device’s code. Enter the receiving device’s code.".into());
+        }
+        Ok(())
+    }
+
+    pub fn load_history(&self, dir: &Path) {
+        self.0.lock().unwrap().history = history::History::load(dir);
+    }
+
+    pub fn history(&self) -> HistorySnapshot {
+        let state = self.0.lock().unwrap();
+        HistorySnapshot {
+            entries: state.history.entries(),
+            error: state.history.error.clone(),
+        }
+    }
+
+    pub fn record_sent(&self, filename: String, size: u64, sender: String, recipient: String) {
+        self.0.lock().unwrap().history.record(history::Entry::new(
+            filename,
+            size,
+            sender,
+            recipient,
+            history::Direction::Sent,
+        ));
     }
 
     pub fn pending(&self, id: Uuid) -> Option<Offer> {
@@ -155,4 +235,5 @@ impl Transfers {
     }
 }
 
+pub use draft::{Draft, Preview};
 pub use wire::send;

@@ -44,6 +44,7 @@ mod tests {
             name: "Broadcast smoke test".into(),
             platform: "test".into(),
             transfer_port: None,
+            transfer_fingerprint: None,
         };
         let beacon = protocol::encode(device.clone()).unwrap();
         sender
@@ -69,6 +70,7 @@ mod tests {
             name: "Smoke A".into(),
             platform: "test".into(),
             transfer_port: None,
+            transfer_fingerprint: None,
         };
         let mut b = a.clone();
         b.id = Uuid::new_v4();
@@ -123,12 +125,29 @@ pub struct Snapshot {
     peers: Vec<Peer>,
 }
 
+pub struct TransferPeer {
+    pub name: String,
+    pub address: SocketAddr,
+    pub fingerprint: String,
+}
+
 impl State {
-    pub fn transfer_destination(&self, id: uuid::Uuid) -> Option<(String, SocketAddr)> {
+    pub fn transfer_destination(&self, id: uuid::Uuid) -> Option<(String, TransferPeer)> {
         let local = self.local.as_ref()?;
+        if local.id == id {
+            return None;
+        }
         let peer = self.registry.find(id)?;
         let port = peer.device.transfer_port?;
-        Some((local.name.clone(), SocketAddr::new(peer.address, port)))
+        let fingerprint = peer.device.transfer_fingerprint.clone()?;
+        Some((
+            local.name.clone(),
+            TransferPeer {
+                name: peer.device.name.clone(),
+                address: SocketAddr::new(peer.address, port),
+                fingerprint,
+            },
+        ))
     }
 
     pub fn snapshot(&self) -> Snapshot {

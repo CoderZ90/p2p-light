@@ -1,4 +1,5 @@
-use super::{tls, Incoming, Offer, Transfers};
+use super::{history, pair, tls, Draft, Incoming, Notice, Offer, Transfers};
+use crate::discovery::TransferPeer;
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, Path, State},
@@ -7,12 +8,9 @@ use axum::{
     Json, Router,
 };
 use futures_util::StreamExt;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use std::{
-    net::SocketAddr,
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 use tokio::{
     fs::File,
     io::{AsyncReadExt, AsyncWriteExt},
@@ -25,7 +23,24 @@ use uuid::Uuid;
 const OFFER_TIMEOUT: Duration = Duration::from_secs(90);
 pub(super) const START_TIMEOUT: Duration = Duration::from_secs(20);
 const CHUNK_TIMEOUT: Duration = Duration::from_secs(30);
-const FILE_LIMIT: u64 = 1 << 40;
+pub(super) const FILE_LIMIT: u64 = 1 << 40;
+
+pub(super) async fn small_json<T: DeserializeOwned>(
+    mut response: reqwest::Response,
+) -> Result<T, String> {
+    let mut data = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| "Could not read the receiver’s response.")?
+    {
+        if data.len() + chunk.len() > 2048 {
+            return Err("The receiver returned an oversized response.".into());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&data).map_err(|_| "The receiver returned an invalid response.".into())
+}
 
 #[derive(Serialize, Deserialize)]
 struct Metadata {
@@ -34,15 +49,23 @@ struct Metadata {
     size: u64,
 }
 
+#[derive(Serialize, Deserialize)]
+struct AuthorizedOffer {
+    challenge: Uuid,
+    proof: [u8; 32],
+    metadata: Metadata,
+}
+
 pub(super) fn router(service: Transfers) -> Router {
     Router::new()
-        .route("/v1/offer", post(offer))
-        .route("/v1/upload/{ticket}", put(upload))
+        .route("/v2/pair", post(pair::pair))
+        .route("/v2/offer", post(offer))
+        .route("/v2/upload/{ticket}", put(upload))
         .layer(DefaultBodyLimit::max(2048))
         .with_state(service)
 }
 
-fn valid_filename(name: &str) -> bool {
+pub(super) fn valid_filename(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 255
         && !name.ends_with(['.', ' '])
@@ -54,7 +77,11 @@ fn valid_filename(name: &str) -> bool {
 
 async fn offer(
     State(service): State<Transfers>,
-    Json(metadata): Json<Metadata>,
+    Json(AuthorizedOffer {
+        challenge,
+        proof,
+        metadata,
+    }): Json<AuthorizedOffer>,
 ) -> Result<Json<Uuid>, StatusCode> {
     if !valid_filename(&metadata.filename)
         || !crate::discovery::protocol::valid_name(&metadata.sender)
@@ -66,11 +93,13 @@ async fn offer(
     let (decision, answer) = oneshot::channel();
     {
         let mut state = service.0.lock().unwrap();
+        if !state.pairing.confirm(challenge, &proof) {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
         state.expire_offer();
         if state.incoming.is_some() {
             return Err(StatusCode::CONFLICT);
         }
-        state.notice = None;
         state.incoming = Some(Incoming::Pending {
             offer: Offer {
                 id,
@@ -94,13 +123,18 @@ async fn offer(
 struct ReceiveJob {
     service: Transfers,
     notice: String,
+    entry: Option<history::Entry>,
 }
 
 impl Drop for ReceiveJob {
     fn drop(&mut self) {
         let mut state = self.service.0.lock().unwrap();
         state.incoming = None;
-        state.notice = Some(std::mem::take(&mut self.notice));
+        let error = self.entry.is_none();
+        if let Some(entry) = self.entry.take() {
+            state.history.record(entry);
+        }
+        state.notice = Some(Notice::new(std::mem::take(&mut self.notice), error));
     }
 }
 
@@ -131,6 +165,7 @@ async fn upload(
     let mut job = ReceiveJob {
         service: service.clone(),
         notice: format!("Could not save {}.", offer.filename),
+        entry: None,
     };
     let folder = destination
         .parent()
@@ -179,42 +214,39 @@ async fn upload(
         }
     })?;
     job.notice = format!("Saved {}.", offer.filename);
+    let recipient = service.0.lock().unwrap().local_name.clone();
+    job.entry = Some(history::Entry::new(
+        offer.filename,
+        offer.size,
+        offer.sender,
+        recipient,
+        history::Direction::Received,
+    ));
     Ok(StatusCode::CREATED)
 }
 
 pub async fn send(
-    peer: SocketAddr,
+    peer: &TransferPeer,
     code: &str,
     sender: String,
-    path: PathBuf,
+    draft: &Draft,
 ) -> Result<(), String> {
-    let client = tls::client(code)?;
-    let filename = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .filter(|name| valid_filename(name))
-        .ok_or("Choose a file with a name supported on Windows and Linux.")?
-        .to_owned();
-    if !tokio::fs::metadata(&path)
-        .await
-        .map_err(|err| err.to_string())?
-        .is_file()
-    {
-        return Err("Choose a regular file.".into());
-    }
-    let file = File::open(&path).await.map_err(|err| err.to_string())?;
-    let size = file.metadata().await.map_err(|err| err.to_string())?.len();
-    if size > FILE_LIMIT {
-        return Err("This file is larger than 1 TiB.".into());
-    }
-    let base = format!("https://{peer}/v1");
+    let client = tls::client(&peer.fingerprint)?;
+    let file = draft.open().await?;
+    let size = draft.preview.size;
+    let base = format!("https://{}/v2", peer.address);
+    let (challenge, proof) = pair::connect(&client, &base, &peer.fingerprint, code).await?;
     let response = client
         .post(format!("{base}/offer"))
         .timeout(OFFER_TIMEOUT + Duration::from_secs(10))
-        .json(&Metadata {
-            sender,
-            filename,
-            size,
+        .json(&AuthorizedOffer {
+            challenge,
+            proof,
+            metadata: Metadata {
+                sender,
+                filename: draft.preview.filename.clone(),
+                size,
+            },
         })
         .send()
         .await
@@ -225,15 +257,15 @@ pub async fn send(
         StatusCode::OK => {}
         StatusCode::REQUEST_TIMEOUT => return Err("The receiver did not respond in time.".into()),
         StatusCode::FORBIDDEN => return Err("The receiver declined the transfer.".into()),
+        StatusCode::UNAUTHORIZED => {
+            return Err("The device code expired. Ask the receiver for a fresh one.".into())
+        }
         StatusCode::CONFLICT => {
             return Err("The receiving device is busy. Try again shortly.".into())
         }
         status => return Err(format!("The receiver rejected the request ({status}).")),
     }
-    let ticket = response
-        .json::<Uuid>()
-        .await
-        .map_err(|_| "The receiver returned an invalid transfer ticket.")?;
+    let ticket: Uuid = small_json(response).await?;
     let stream = ReaderStream::new(file.take(size));
     let response = client
         .put(format!("{base}/upload/{ticket}"))
@@ -280,58 +312,89 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires loopback TCP"]
     async fn tls_code_consent_and_streaming() {
+        use std::net::SocketAddr;
         let service = Transfers::default();
-        let port = service.listen().await.unwrap();
-        let address = SocketAddr::from(([127, 0, 0, 1], port));
-        let code = service.snapshot().code.unwrap();
-        let wrong_code = if code == "0".repeat(32) {
-            "1".repeat(32)
-        } else {
-            "0".repeat(32)
+        let (port, fingerprint) = service.listen("Receiver".into()).await.unwrap();
+        let peer = TransferPeer {
+            name: "Receiver".into(),
+            address: SocketAddr::from(([127, 0, 0, 1], port)),
+            fingerprint,
         };
+        let code = service.share_code().unwrap();
+        assert_eq!(code.len(), 6);
+        assert!(service.check_send_code(&code).is_err());
+        let wrong_code = if code == "000000" { "000001" } else { "000000" };
         let dir = tempfile::tempdir().unwrap();
+        service.load_history(dir.path());
         let source = dir.path().join("source.bin");
         let saved = dir.path().join("saved.bin");
         let blob = vec![42u8; 2 * 1024 * 1024];
         tokio::fs::write(&source, &blob).await.unwrap();
-
-        assert!(send(address, &wrong_code, "Test PC".into(), source.clone())
-            .await
-            .is_err());
+        let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
         assert!(service.snapshot().offer.is_none());
-        let client = tls::client(&code).unwrap();
+        assert!(send(&peer, wrong_code, "Test PC".into(), &draft)
+            .await
+            .unwrap_err()
+            .contains("does not match"));
+        assert!(service.snapshot().offer.is_none());
+
+        let client = tls::client(&peer.fingerprint).unwrap();
         let unsolicited = client
-            .put(format!("https://{address}/v1/upload/{}", Uuid::new_v4()))
+            .put(format!(
+                "https://{}/v2/upload/{}",
+                peer.address,
+                Uuid::new_v4()
+            ))
             .body("unsolicited")
             .send()
             .await
             .unwrap();
         assert_eq!(unsolicited.status(), StatusCode::FORBIDDEN);
-        let declined = tokio::spawn({
-            let (code, source) = (code.clone(), source.clone());
-            async move { send(address, &code, "Test PC".into(), source).await }
-        });
-        service
-            .decide(wait_for_offer(&service).await.id, None)
+        let forged = client
+            .post(format!("https://{}/v2/offer", peer.address))
+            .json(&AuthorizedOffer {
+                challenge: Uuid::new_v4(),
+                proof: [0; 32],
+                metadata: Metadata {
+                    sender: "Test PC".into(),
+                    filename: "forged.txt".into(),
+                    size: 1,
+                },
+            })
+            .send()
+            .await
             .unwrap();
-        assert!(declined.await.unwrap().unwrap_err().contains("declined"));
+        assert_eq!(forged.status(), StatusCode::UNAUTHORIZED);
+
+        tokio::time::sleep(Duration::from_millis(1050)).await;
+        let declining = async {
+            service
+                .decide(wait_for_offer(&service).await.id, None)
+                .unwrap();
+        };
+        let (declined, ()) = tokio::join!(send(&peer, &code, "Test PC".into(), &draft), declining);
+        assert!(declined.unwrap_err().contains("declined"));
         assert!(!saved.exists());
 
-        let sending =
-            tokio::spawn(async move { send(address, &code, "Test PC".into(), source).await });
-        let offer = wait_for_offer(&service).await;
-        assert_eq!(offer.size, blob.len() as u64);
-        assert!(!saved.exists());
-        let existing = dir.path().join("existing.bin");
-        tokio::fs::write(&existing, b"keep me").await.unwrap();
-        assert!(service.decide(offer.id, Some(existing.clone())).is_err());
-        service.decide(offer.id, Some(saved.clone())).unwrap();
-        sending.await.unwrap().unwrap();
+        tokio::time::sleep(Duration::from_millis(1050)).await;
+        let approving = async {
+            let offer = wait_for_offer(&service).await;
+            assert_eq!(offer.size, blob.len() as u64);
+            assert!(!saved.exists());
+            let existing = dir.path().join("existing.bin");
+            tokio::fs::write(&existing, b"keep me").await.unwrap();
+            assert!(service.decide(offer.id, Some(existing.clone())).is_err());
+            service.decide(offer.id, Some(saved.clone())).unwrap();
+            assert_eq!(tokio::fs::read(existing).await.unwrap(), b"keep me");
+        };
+        let (sent, ()) = tokio::join!(send(&peer, &code, "Test PC".into(), &draft), approving);
+        sent.unwrap();
         assert_eq!(tokio::fs::read(saved).await.unwrap(), blob);
-        assert_eq!(tokio::fs::read(existing).await.unwrap(), b"keep me");
-        assert_eq!(
-            service.snapshot().notice.as_deref(),
-            Some("Saved source.bin.")
-        );
+        assert_eq!(service.snapshot().notice.unwrap().text, "Saved source.bin.");
+        let restored = history::History::load(dir.path());
+        let entries = serde_json::to_value(restored.entries()).unwrap();
+        assert_eq!(entries[0]["filename"], "source.bin");
+        assert_eq!(entries[0]["from"], "Test PC");
+        assert_eq!(entries[0]["to"], "Receiver");
     }
 }

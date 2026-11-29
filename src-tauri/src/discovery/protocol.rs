@@ -10,6 +10,8 @@ pub struct Device {
     pub platform: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer_port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_fingerprint: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -45,6 +47,10 @@ pub fn decode(data: &[u8], local: Uuid) -> Option<Device> {
         && b.device.id != local
         && !b.device.id.is_nil()
         && b.device.transfer_port != Some(0)
+        && b.device
+            .transfer_fingerprint
+            .as_ref()
+            .is_none_or(|pin| pin.len() == 32 && pin.bytes().all(|byte| byte.is_ascii_hexdigit()))
         && valid_name(&b.device.name)
         && valid_name(&b.device.platform))
     .then_some(b.device)
@@ -62,6 +68,7 @@ mod tests {
             name: "Desk".into(),
             platform: "linux".into(),
             transfer_port: Some(47731),
+            transfer_fingerprint: Some("0123456789abcdef0123456789abcdef".into()),
         })
         .unwrap();
         let decoded = decode(&packet, local).unwrap();

@@ -8,11 +8,11 @@ use discovery::{
     Shared, Snapshot,
 };
 use tauri::Manager;
-use transfer::{TransferSnapshot, Transfers};
+use transfer::{Draft, HistorySnapshot, Preview, TransferSnapshot, Transfers};
 use uuid::Uuid;
 
 #[derive(Default)]
-struct Outgoing(tokio::sync::Mutex<()>);
+struct Outgoing(tokio::sync::Mutex<Option<Draft>>);
 
 #[tauri::command]
 async fn discovery_snapshot(state: tauri::State<'_, Shared>) -> Result<Snapshot, String> {
@@ -25,30 +25,79 @@ fn transfer_snapshot(state: tauri::State<'_, Transfers>) -> TransferSnapshot {
 }
 
 #[tauri::command]
-async fn send_file(
+fn share_device_code(state: tauri::State<'_, Transfers>) -> Result<String, String> {
+    state.share_code()
+}
+
+#[tauri::command]
+fn transfer_history(state: tauri::State<'_, Transfers>) -> HistorySnapshot {
+    state.history()
+}
+
+#[tauri::command]
+async fn choose_file(
     window: tauri::WebviewWindow,
     discovery: tauri::State<'_, Shared>,
     outgoing: tauri::State<'_, Outgoing>,
     peer_id: Uuid,
-    code: String,
-) -> Result<bool, String> {
-    let _sender = outgoing
+) -> Result<Option<Preview>, String> {
+    let mut slot = outgoing
         .0
         .try_lock()
         .map_err(|_| "An outgoing transfer is already in progress.")?;
+    if discovery
+        .lock()
+        .await
+        .transfer_destination(peer_id)
+        .is_none()
+    {
+        return Err(
+            "This device is offline or does not support this version of file transfers.".into(),
+        );
+    }
     let dialog = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title("Choose a file to send");
     let Some(file) = dialog.pick_file().await else {
-        return Ok(false);
+        return Ok(None);
     };
+    let draft = Draft::prepare(file.path().to_owned(), peer_id).await?;
+    let preview = draft.preview.clone();
+    *slot = Some(draft);
+    Ok(Some(preview))
+}
+
+#[tauri::command]
+async fn send_file(
+    discovery: tauri::State<'_, Shared>,
+    outgoing: tauri::State<'_, Outgoing>,
+    transfers: tauri::State<'_, Transfers>,
+    draft_id: Uuid,
+    code: String,
+) -> Result<(), String> {
+    transfers.check_send_code(&code)?;
+    let mut slot = outgoing
+        .0
+        .try_lock()
+        .map_err(|_| "An outgoing transfer is already in progress.")?;
+    let draft = slot
+        .as_ref()
+        .filter(|draft| draft.preview.id == draft_id)
+        .ok_or("Choose a file to preview first.")?;
     let (sender, destination) = discovery
         .lock()
         .await
-        .transfer_destination(peer_id)
-        .ok_or("This device is offline or does not support file transfers.")?;
-    transfer::send(destination, &code, sender, file.path().to_owned()).await?;
-    Ok(true)
+        .transfer_destination(draft.peer_id)
+        .ok_or("This device is offline or does not support this version of file transfers.")?;
+    transfer::send(&destination, &code, sender.clone(), draft).await?;
+    transfers.record_sent(
+        draft.preview.filename.clone(),
+        draft.preview.size,
+        sender,
+        destination.name,
+    );
+    *slot = None;
+    Ok(())
 }
 
 #[tauri::command]
@@ -100,12 +149,19 @@ fn main() {
                         .unwrap_or_else(|| format!("Device-{}", &id.to_string()[..8])),
                     platform: std::env::consts::OS.into(),
                     transfer_port: None,
+                    transfer_fingerprint: None,
                 });
             let service = app.state::<Transfers>().inner().clone();
+            if let Ok(dir) = app.path().app_data_dir() {
+                service.load_history(&dir);
+            }
             tauri::async_runtime::spawn(async move {
                 if let Ok(local) = &mut device {
-                    match service.listen().await {
-                        Ok(port) => local.transfer_port = Some(port),
+                    match service.listen(local.name.clone()).await {
+                        Ok((port, fingerprint)) => {
+                            local.transfer_port = Some(port);
+                            local.transfer_fingerprint = Some(fingerprint);
+                        }
                         Err(error) => {
                             service.fail(format!("Could not start file transfers: {error}"));
                         }
@@ -123,6 +179,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             discovery_snapshot,
             transfer_snapshot,
+            share_device_code,
+            transfer_history,
+            choose_file,
             send_file,
             decide_transfer
         ])
