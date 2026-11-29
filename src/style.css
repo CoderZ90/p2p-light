@@ -1044,6 +1044,11 @@ code {
   background: var(--well);
 }
 .drop-zone small { display: block; margin-top: 3px; }
+.drop-zone.drag-active {
+  border-color: var(--primary);
+  background: var(--identity);
+  color: var(--on-identity);
+}
 .batch-list {
   display: grid;
   gap: 4px;

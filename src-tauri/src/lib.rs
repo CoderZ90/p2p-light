@@ -345,23 +345,37 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .manage(Dropped::default())
-        .on_webview_event(|webview, event| {
-            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                if !paths.is_empty() {
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            let tauri::WindowEvent::DragDrop(event) = event else {
+                return;
+            };
+            let event = match event {
+                tauri::DragDropEvent::Enter { paths, .. } if !paths.is_empty() => {
+                    serde_json::json!({ "type": "enter" })
+                }
+                tauri::DragDropEvent::Drop { paths, .. } if !paths.is_empty() => {
                     let id = Uuid::new_v4();
                     let paths = paths
                         .iter()
                         .take(transfer::MAX_FILES + 1)
                         .cloned()
                         .collect();
-                    *webview.state::<Dropped>().0.lock().unwrap() = Some(NativeDrop {
+                    *window.state::<Dropped>().0.lock().unwrap() = Some(NativeDrop {
                         id,
                         paths,
                         at: Instant::now(),
                     });
-                    let _ = webview.emit("airmesh-files-dropped", id);
+                    serde_json::json!({ "type": "drop", "id": id })
                 }
-            }
+                tauri::DragDropEvent::Leave | tauri::DragDropEvent::Drop { .. } => {
+                    serde_json::json!({ "type": "leave" })
+                }
+                _ => return,
+            };
+            let _ = window.emit("airmesh-file-drag", event);
         });
     builder
         .manage(Shared::default())

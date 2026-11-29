@@ -352,6 +352,7 @@ export function SendTransfer({
     const sendingLabel = files.length === 1 ? files[0].filename : `${files.length} files`;
     const staging = useRef(false);
     const handleDrop = useRef<(dropId: string) => void>(() => undefined);
+    const [dragging, setDragging] = useState(false);
     const [choosing, setChoosing] = useState(false);
     const [attempt, setAttempt] = useState<string | null>(null);
     const [canceling, setCanceling] = useState(false);
@@ -363,6 +364,7 @@ export function SendTransfer({
     const allowsBatch = peer.transfer_batch === true;
     const ready = trust?.mode === 'remembered' || (trust?.mode === 'code' && /^\d{6}$/.test(code));
     const peerName = trust?.name ?? peer.name;
+    const dropActive = dragging && !choosing && trust?.mode !== 'changed';
 
     useEffect(() => {
         let active = true;
@@ -412,13 +414,18 @@ export function SendTransfer({
 
     useEffect(() => {
         handleDrop.current = dropId => {
-            if (trust && trust.mode !== 'changed' && !attempt) void choose(dropId);
+            if (trust?.mode !== 'changed' && !attempt) void choose(dropId);
         };
     });
 
     useEffect(() => {
         if (!isTauri() || isAndroid) return;
-        const listener = listen<string>('airmesh-files-dropped', event => handleDrop.current(event.payload));
+        const listener = listen<{ type: 'enter' | 'leave' } | { type: 'drop'; id: string }>(
+            'airmesh-file-drag', ({ payload }) => {
+                setDragging(payload.type === 'enter');
+                if (payload.type === 'drop') handleDrop.current(payload.id);
+            },
+        );
         void listener.catch(console.error);
         return () => { void listener.then(unlisten => unlisten(), () => undefined); };
     }, []);
@@ -556,9 +563,9 @@ export function SendTransfer({
                         <span>Remember this receiver if it approves pairing</span>
                     </label>
                     </>}
-                    <div className={isAndroid ? "mobile-picker" : "drop-zone"}>
+                    <div className={isAndroid ? 'mobile-picker' : `drop-zone${dropActive ? ' drag-active' : ''}`}>
                         <div>
-                            {!isAndroid && <strong>{files.length ? 'Drop more files here' : 'Drop files here'}</strong>}
+                            {!isAndroid && <strong>{dropActive ? 'Release to add files' : files.length ? 'Drop more files here' : 'Drop files here'}</strong>}
                             <small>{choosing ? 'Adding files…' : allowsBatch ? 'Up to 24 files per batch' : 'This device supports one file at a time'}</small>
                         </div>
                         <button type="button" className="transfer-button subtle"
@@ -613,11 +620,19 @@ type History = { entries: Entry[]; error: string | null };
 
 function historyGroups(entries: Entry[]) {
     const groups = new Map<string, Entry[]>();
+    let previous: Entry | undefined;
+    let previousKey = '';
     for (const entry of entries) {
-        const key = entry.batch_id ? `${entry.direction}:${entry.batch_id}` : entry.id;
+        const sameLegacyMinute = previous && !entry.batch_id && !previous.batch_id &&
+            entry.direction === previous.direction && entry.from === previous.from &&
+            entry.to === previous.to && Math.floor(entry.timestamp / 60) === Math.floor(previous.timestamp / 60);
+        const key = entry.batch_id ? `${entry.direction}:${entry.batch_id}` :
+            sameLegacyMinute ? previousKey : entry.id;
         const group = groups.get(key);
         if (group) group.push(entry);
         else groups.set(key, [entry]);
+        previous = entry;
+        previousKey = key;
     }
     return groups;
 }
@@ -724,7 +739,7 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
                                     <summary className="history-batch-summary">
                                         <HistoryDirection direction={entry.direction} />
                                         <span className="history-batch-title">
-                                            <strong>{files.length} files</strong>
+                                            <strong>{files.length} files{!entry.batch_id && ' that minute'}</strong>
                                             <span>{route}</span>
                                         </span>
                                         <span className="history-meta">
@@ -733,7 +748,7 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
                                         </span>
                                         <span className="symbol batch-chevron" aria-hidden="true">expand_more</span>
                                     </summary>
-                                    <ul className="history-batch-files" aria-label="Files in this transfer">
+                                    <ul className="history-batch-files" aria-label={entry.batch_id ? 'Files in this transfer' : 'Files transferred that minute'}>
                                         {files.map(file => (
                                             <li key={file.id}>
                                                 <strong>{file.filename}</strong>

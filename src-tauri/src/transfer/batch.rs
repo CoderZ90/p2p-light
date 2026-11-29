@@ -157,7 +157,7 @@ impl State {
             recipient,
             history::Direction::Received,
         )
-        .with_batch(batch.offer.id, batch.slots.len())
+        .with_transfer(batch.offer.id)
         .with_location(path);
         batch.last_saved_entry = entry.saved_directory.as_ref().map(|_| entry.id);
         batch.slots[index].state = FileState::Saved;

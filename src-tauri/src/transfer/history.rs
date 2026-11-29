@@ -54,8 +54,8 @@ impl Entry {
         }
     }
 
-    pub fn with_batch(mut self, id: Uuid, file_count: usize) -> Self {
-        self.batch_id = (file_count > 1).then_some(id);
+    pub fn with_transfer(mut self, id: Uuid) -> Self {
+        self.batch_id = Some(id);
         self
     }
 
@@ -165,12 +165,13 @@ mod tests {
                 "B".into(),
                 Direction::Sent,
             )
-            .with_batch(Uuid::new_v4(), 2),
+            .with_transfer(Uuid::new_v4()),
         )
         .unwrap();
         entry.as_object_mut().unwrap().remove("batch_id").unwrap();
         let legacy: Entry = serde_json::from_value(entry).unwrap();
         assert!(legacy.batch_id.is_none());
-        assert!(legacy.with_batch(Uuid::new_v4(), 1).batch_id.is_none());
+        let id = Uuid::new_v4();
+        assert_eq!(legacy.with_transfer(id).batch_id, Some(id));
     }
 }

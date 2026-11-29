@@ -690,7 +690,7 @@ pub async fn send(
                 name.to_owned(),
                 history::Direction::Sent,
             )
-            .with_batch(job.status.id, files.len())
+            .with_transfer(job.status.id)
         })
         .collect();
     job.service.0.lock().unwrap().history.record_all(records);
