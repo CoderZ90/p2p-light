@@ -2,26 +2,35 @@
 
 AirMesh discovers other AirMesh desktops and sends files over the local network. Launch the app on two machines on the same LAN and leave both open. Within a few seconds, each should list the other's name, platform and source IP address. The packaged application embeds its interface and uses the system webview. Discovery and transfers work offline.
 
-## Send a file
+## Send files offline
 
-1. For an unpaired device, open **Device ID** on the receiving PC and share its six-digit code directly or through a trusted channel.
-2. On the sending PC, select **Send** beside the receiver. For a first transfer, enter its code and leave **Remember this receiver** selected if you want future sends to skip the code. Choose a file, review it, and select **Send file**.
-3. On the receiving PC, review the request. To approve the pairing, select **Remember this sender** before choosing **Accept and save**. Choose a new filename if the destination already exists.
+1. Connect both desktops to the same Wi-Fi network or LAN. The network can be disconnected from the internet. For an unpaired device, open **Device ID** on the receiver and share its six-digit code directly or through a trusted channel.
+2. On the sender, select **Send** beside the receiver. Drop files into the dialog or select **Choose files**. Review the queue, select a file to preview it, and then confirm the send. Both sides can opt to remember the pairing so future sends in that direction skip the code.
+3. Review the request on the receiver. Save a single file under a new filename or choose a destination folder for a batch. AirMesh protects existing files from being overwritten.
 
-Both copies need the new build to remember a pairing. Pair each send direction once. A device code expires ten minutes after generation. Open **Device ID** to get a new one. **History** shows the last 200 completed transfers on this device, including both device names and the filename. AirMesh stores this history locally.
+A batch can contain up to 24 files. Up to three stream in parallel; the rest wait for a slot. Both desktops show overall progress, speed, and estimated time remaining. **Cancel transfer** stops pending streams and discards incomplete files. Completed files stay in the destination folder. Multi-file batches require the new build on both desktops; single-file sends remain compatible with the preceding encrypted build.
 
-Both PCs show bytes transferred, average speed, and an estimated time remaining. Use **Cancel transfer** on either PC to stop an in-progress transfer. A canceled upload discards the partial file on the receiver. Update both PCs for cancellation confirmation across the network.
+**History** stores up to 200 completed file transfers locally. Open the saved folder from a receive notification or a new received entry in History. Pairing is directional, and a receive code expires ten minutes after generation. Open **Device ID** to generate a fresh one.
 
-## Run from source
+## Desktop builds
 
-Use a current Node.js LTS and stable Rust. Windows builds use the MSVC toolchain and WebView2. Linux builds require the distribution's Tauri development libraries, including WebKitGTK, and an XDG desktop portal for file dialogs. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+| Platform | Package | Desktop runtime |
+| --- | --- | --- |
+| Windows | NSIS installer | WebView2 must already be installed for offline setup. |
+| Linux | Debian package or AppImage | WebKitGTK 4.1, a desktop portal for file dialogs, and `xdg-open` to open folders. |
+| macOS | App and DMG | Built-in WKWebView. |
+
+Use a supported Node.js LTS, stable Rust, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for the operating system you build on. Compile and bundle on the target OS.
 
 ```sh
 npm ci
 npm run tauri -- dev
+npm run tauri -- build -- --locked
 ```
 
-To build a release executable on the target OS, run `npm run tauri -- build --no-bundle`. The executable is in `src-tauri/target/release/`. Running Vite alone previews the interface and displays a desktop-runtime message.
+The executable and packages are under `src-tauri/target/release/`. Use `--no-bundle` for the executable alone. The **Desktop builds** GitHub Actions workflow builds Windows, Linux, and macOS packages for testing and saves them as workflow artifacts. The macOS test artifacts are unsigned and unnotarized. Vite alone previews the interface.
+
+The installed app embeds its UI, fonts, and icons. Discovery and encrypted transfers use local traffic. Installing a missing desktop runtime or fetching updates can require internet access.
 
 ## Private Windows updates
 
@@ -65,7 +74,7 @@ A socket failure clears the stale registry and starts a fresh session. AirMesh c
 
 The receiver keeps a TLS identity in its per-user AirMesh data directory. Discovery advertises its certificate fingerprint and transfer port. The first send pins the presented certificate and uses the six-digit code in a SPAKE2 exchange bound to that fingerprint. AirMesh limits a code to twelve handshake attempts and a ten-minute lifetime. Open **Device ID** for a fresh code after it expires or reaches its attempt limit.
 
-If both sides choose to remember the pairing, AirMesh derives a separate high-entropy credential from that first exchange and saves it locally. On later sends, the app checks the stored fingerprint and proves possession of the saved credential. It uses TLS 1.3 for offers and files, and the receiver still approves each file. A changed fingerprint blocks the send. Use **Paired devices** to forget a pairing, even while the other PC is offline.
+If both sides choose to remember the pairing, AirMesh derives a separate high-entropy credential from that first exchange and saves it locally. On later sends, the app checks the stored fingerprint and proves possession of the saved credential. It uses TLS 1.3 for offers and files, and the receiver still approves each send. A changed fingerprint blocks the send. Use **Paired devices** to forget a pairing, even while the other PC is offline.
 
 ```mermaid
 sequenceDiagram
@@ -81,16 +90,18 @@ sequenceDiagram
         S->>R: Prove possession of the saved credential
         R-->>S: Prove possession of the same credential
     end
-    S->>R: Encrypted file offer
-    R-->>S: User approves and issues a single-use upload ticket
+    S->>R: Encrypted file list
+    R-->>S: User approves the destination and issues an upload ticket
     opt Both approve remembering a first pairing
         Note over S,R: Each PC stores the derived credential locally
     end
-    S->>R: Encrypted file stream
-    R-->>S: Save confirmation
+    loop Up to three streams at a time
+        S->>R: Encrypted file stream for one queue entry
+        R-->>S: Save confirmation for that file
+    end
 ```
 
-An offer carries a filename and byte count. The receiver streams into a temporary file in the selected directory, checks the exact byte count, and saves it without overwriting an existing file. Incomplete or rejected uploads leave no finished file. Each instance handles one incoming and one outgoing transfer at a time.
+An offer carries filenames and byte counts. The sender reads each active file in 64 KiB chunks. The receiver streams to temporary files in the approved destination folder, checks the exact byte counts, and commits each file without overwriting anything. Each instance handles one incoming batch and one outgoing batch at a time. The interface loads only the selected file preview.
 
 ### Security boundaries
 
@@ -106,6 +117,6 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 cargo test --locked --manifest-path src-tauri/Cargo.toml -- --ignored
 ```
 
-The default tests cover concurrent first launch, identity corruption, discovery wire validation, registry capacity, address changes, heartbeat refresh, expiry, and filename validation. The opt-in network tests also cover multicast and broadcast discovery, certificate pinning, receiver consent, overwrite protection, a streamed upload with byte-for-byte verification, and code-free sending after restart. They also check that a mismatched certificate and a revoked pairing fail closed.
+The default tests cover concurrent first launch, identity corruption, discovery wire validation, registry capacity, address changes, heartbeat refresh, expiry, and filename validation. The opt-in network tests also cover multicast and broadcast discovery, certificate pinning, receiver consent, overwrite protection, a streamed upload with byte-for-byte verification, parallel file admission and cancellation cleanup, batch delivery, and code-free sending after restart. They also check that a mismatched certificate and a revoked pairing fail closed.
 
-For a cross-machine check, use one Windows machine and one Linux machine on a multicast-capable LAN. Confirm both names appear, close one app, and allow up to 22 seconds for its row to disappear. Reopen it and expand **Device ID** to check persistence.
+For a cross-machine check, use two desktops, ideally with different operating systems on a multicast-capable LAN. Confirm both names appear, close one app, and allow up to 22 seconds for its row to disappear. Reopen it and expand **Device ID** to check persistence.
