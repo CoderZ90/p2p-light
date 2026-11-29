@@ -207,6 +207,6 @@ To build locally with GitHub publishing permissions, run `./scripts/release.ps1 
 
 <div align="center">
 
-**AirMesh — Direct file sharing, even when the internet is unavailable.**
+**And Yes AI was used in the development of this project (:D well i had tokens left so why not its just a side project made for myself but feel free to contribute and star the repo if you liked it.**
 
 </div>
