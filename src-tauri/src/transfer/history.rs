@@ -18,6 +18,8 @@ pub struct Entry {
     direction: Direction,
     timestamp: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) batch_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) saved_directory: Option<PathBuf>,
 }
 
@@ -47,8 +49,14 @@ impl Entry {
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs(),
+            batch_id: None,
             saved_directory: None,
         }
+    }
+
+    pub fn with_batch(mut self, id: Uuid, file_count: usize) -> Self {
+        self.batch_id = (file_count > 1).then_some(id);
+        self
     }
 
     pub fn with_location(mut self, file: &Path) -> Self {
@@ -140,5 +148,29 @@ impl History {
                 .err()
                 .map(|_| "Could not save transfer history to disk.".into());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_from_before_batch_grouping_loads_without_a_batch_id() {
+        let mut entry = serde_json::to_value(
+            Entry::new(
+                "notes.txt".into(),
+                3,
+                "A".into(),
+                "B".into(),
+                Direction::Sent,
+            )
+            .with_batch(Uuid::new_v4(), 2),
+        )
+        .unwrap();
+        entry.as_object_mut().unwrap().remove("batch_id").unwrap();
+        let legacy: Entry = serde_json::from_value(entry).unwrap();
+        assert!(legacy.batch_id.is_none());
+        assert!(legacy.with_batch(Uuid::new_v4(), 1).batch_id.is_none());
     }
 }

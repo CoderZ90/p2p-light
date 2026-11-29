@@ -690,6 +690,7 @@ pub async fn send(
                 name.to_owned(),
                 history::Direction::Sent,
             )
+            .with_batch(job.status.id, files.len())
         })
         .collect();
     job.service.0.lock().unwrap().history.record_all(records);
@@ -878,8 +879,17 @@ mod tests {
                 tokio::fs::read(source.path().join(name)).await.unwrap()
             );
         }
-        assert_eq!(receiver.history().entries.len(), names.len());
-        assert_eq!(sender.history().entries.len(), names.len());
+        let received = history::History::load(destination.path()).entries();
+        let sent = sender.history().entries;
+        assert_eq!(received.len(), names.len());
+        assert_eq!(sent.len(), names.len());
+        let received_id = received[0].batch_id.unwrap();
+        assert!(received
+            .iter()
+            .all(|entry| entry.batch_id == Some(received_id)));
+        assert!(sent
+            .iter()
+            .all(|entry| entry.batch_id == Some(job.status.id)));
         assert!(receiver.snapshot().notice.unwrap().history_id.is_some());
     }
 
