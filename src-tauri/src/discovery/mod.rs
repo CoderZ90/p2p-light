@@ -126,13 +126,14 @@ pub struct Snapshot {
 }
 
 pub struct TransferPeer {
+    pub id: uuid::Uuid,
     pub name: String,
     pub address: SocketAddr,
     pub fingerprint: String,
 }
 
 impl State {
-    pub fn transfer_destination(&self, id: uuid::Uuid) -> Option<(String, TransferPeer)> {
+    pub fn transfer_destination(&self, id: uuid::Uuid) -> Option<(Device, TransferPeer)> {
         let local = self.local.as_ref()?;
         if local.id == id {
             return None;
@@ -141,8 +142,9 @@ impl State {
         let port = peer.device.transfer_port?;
         let fingerprint = peer.device.transfer_fingerprint.clone()?;
         Some((
-            local.name.clone(),
+            local.clone(),
             TransferPeer {
+                id,
                 name: peer.device.name.clone(),
                 address: SocketAddr::new(peer.address, port),
                 fingerprint,

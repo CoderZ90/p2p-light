@@ -8,7 +8,10 @@ use discovery::{
     Shared, Snapshot,
 };
 use tauri::Manager;
-use transfer::{Draft, HistorySnapshot, Preview, SendResult, TransferSnapshot, Transfers};
+use transfer::{
+    Draft, HistorySnapshot, PairedDevice, Preview, SendResult, TransferSnapshot, Transfers,
+    TrustStatus,
+};
 use uuid::Uuid;
 
 #[derive(Default)]
@@ -32,6 +35,30 @@ fn share_device_code(state: tauri::State<'_, Transfers>) -> Result<String, Strin
 #[tauri::command]
 fn transfer_history(state: tauri::State<'_, Transfers>) -> HistorySnapshot {
     state.history()
+}
+
+#[tauri::command]
+async fn trust_status(
+    discovery: tauri::State<'_, Shared>,
+    transfers: tauri::State<'_, Transfers>,
+    peer_id: Uuid,
+) -> Result<TrustStatus, String> {
+    let (_, peer) = discovery
+        .lock()
+        .await
+        .transfer_destination(peer_id)
+        .ok_or("This device is offline or not available for transfers.")?;
+    Ok(transfers.trust_status(peer.id, &peer.fingerprint))
+}
+
+#[tauri::command]
+fn forget_device(state: tauri::State<'_, Transfers>, peer_id: Uuid) -> Result<(), String> {
+    state.forget_device(peer_id)
+}
+
+#[tauri::command]
+fn paired_devices(state: tauri::State<'_, Transfers>) -> Result<Vec<PairedDevice>, String> {
+    state.paired_devices()
 }
 
 #[tauri::command]
@@ -74,9 +101,9 @@ async fn send_file(
     transfers: tauri::State<'_, Transfers>,
     draft_id: Uuid,
     attempt_id: Uuid,
-    code: String,
+    code: Option<String>,
+    remember: bool,
 ) -> Result<SendResult, String> {
-    transfers.check_send_code(&code)?;
     let mut slot = outgoing
         .0
         .try_lock()
@@ -91,13 +118,24 @@ async fn send_file(
         .transfer_destination(draft.peer_id)
         .ok_or("This device is offline or does not support this version of file transfers.")?;
     let job = transfers.begin_send(attempt_id, draft, destination.name.clone());
-    let result = transfer::send(&destination, &code, sender.clone(), draft, &job).await?;
+    let result = transfer::send(
+        &destination,
+        code.as_deref(),
+        remember,
+        &sender,
+        draft,
+        &job,
+    )
+    .await?;
     if result == SendResult::Sent {
         transfers.record_sent(
             draft.preview.filename.clone(),
             draft.preview.size,
-            sender,
-            destination.name,
+            sender.name,
+            transfers
+                .trust_status(destination.id, &destination.fingerprint)
+                .name
+                .unwrap_or(destination.name),
         );
         *slot = None;
     }
@@ -120,9 +158,10 @@ async fn decide_transfer(
     state: tauri::State<'_, Transfers>,
     offer_id: Uuid,
     accept: bool,
+    remember: bool,
 ) -> Result<bool, String> {
     if !accept {
-        state.decide(offer_id, None)?;
+        state.decide(offer_id, None, false)?;
         return Ok(true);
     }
     let offer = state
@@ -133,7 +172,7 @@ async fn decide_transfer(
         .set_title("Save incoming file")
         .set_file_name(&offer.filename);
     if let Some(file) = dialog.save_file().await {
-        state.decide(offer_id, Some(file.path().to_owned()))?;
+        state.decide(offer_id, Some(file.path().to_owned()), remember)?;
         return Ok(true);
     }
     Ok(false)
@@ -169,7 +208,7 @@ fn main() {
                 });
             let service = app.state::<Transfers>().inner().clone();
             if let Ok(dir) = app.path().app_data_dir() {
-                service.load_history(&dir);
+                service.load_data(&dir);
             }
             tauri::async_runtime::spawn(async move {
                 if let Ok(local) = &mut device {
@@ -197,6 +236,9 @@ fn main() {
             transfer_snapshot,
             share_device_code,
             transfer_history,
+            trust_status,
+            forget_device,
+            paired_devices,
             choose_file,
             send_file,
             cancel_send,

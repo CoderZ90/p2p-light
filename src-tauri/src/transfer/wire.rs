@@ -1,7 +1,8 @@
 use super::{
-    history, pair, tls, Draft, Incoming, Meter, Notice, Offer, SendJob, SendResult, Transfers,
+    history, pair, tls, trust, Draft, Incoming, Meter, Notice, Offer, SendJob, SendResult,
+    Transfers,
 };
-use crate::discovery::TransferPeer;
+use crate::discovery::{protocol::Device, TransferPeer};
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, Path, State},
@@ -50,6 +51,15 @@ struct Metadata {
     sender: String,
     filename: String,
     size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remember_sender: Option<Uuid>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+pub(super) enum Acceptance {
+    Once(Uuid),
+    Remembered { ticket: Uuid },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -73,7 +83,26 @@ pub(super) fn router(service: Transfers) -> Router {
 }
 
 pub(super) fn valid_filename(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    let reserved = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"))
+        .is_some_and(|suffix| {
+            matches!(
+                suffix,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        });
     !name.is_empty()
+        && !reserved
         && name.len() <= 255
         && !name.ends_with(['.', ' '])
         && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
@@ -89,7 +118,7 @@ async fn offer(
         proof,
         metadata,
     }): Json<AuthorizedOffer>,
-) -> Result<Json<Uuid>, StatusCode> {
+) -> Result<Json<Acceptance>, StatusCode> {
     if !valid_filename(&metadata.filename)
         || !crate::discovery::protocol::valid_name(&metadata.sender)
         || metadata.size > FILE_LIMIT
@@ -101,9 +130,28 @@ async fn offer(
     let (decision, answer) = oneshot::channel();
     {
         let mut state = service.0.lock().unwrap();
-        if !state.pairing.confirm(challenge, &proof) {
-            return Err(StatusCode::UNAUTHORIZED);
-        }
+        let auth = state
+            .pairing
+            .confirm(challenge, &proof)
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+        let (sender, grant, sender_verified) = match auth {
+            pair::Auth::Code(secret) => {
+                let grant = metadata
+                    .remember_sender
+                    .filter(|id| !id.is_nil() && state.trust.available())
+                    .map(|id| (id, secret));
+                (metadata.sender, grant, false)
+            }
+            pair::Auth::Remembered(id, secret) => {
+                let peer = state
+                    .trust
+                    .inbound(id)
+                    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+                    .filter(|peer| peer.secret == secret)
+                    .ok_or(StatusCode::UNAUTHORIZED)?;
+                (peer.name, None, true)
+            }
+        };
         state.expire_offer();
         if state.incoming.is_some() {
             return Err(StatusCode::CONFLICT);
@@ -111,18 +159,21 @@ async fn offer(
         state.incoming = Some(Incoming::Pending {
             offer: Offer {
                 id,
-                sender: metadata.sender,
+                sender,
                 filename: metadata.filename,
                 size: metadata.size,
+                sender_verified,
+                can_remember: grant.is_some(),
             },
             decision,
+            grant,
         });
     }
     match timeout(OFFER_TIMEOUT, answer).await {
         Ok(Ok(Some(ticket))) => Ok(Json(ticket)),
         Ok(_) => Err(StatusCode::FORBIDDEN),
         Err(_) => {
-            let _ = service.decide(id, None);
+            let _ = service.decide(id, None, false);
             Err(StatusCode::REQUEST_TIMEOUT)
         }
     }
@@ -285,30 +336,55 @@ async fn upload(
 
 pub async fn send(
     peer: &TransferPeer,
-    code: &str,
-    sender: String,
+    code: Option<&str>,
+    remember: bool,
+    sender: &Device,
     draft: &Draft,
     job: &SendJob,
 ) -> Result<SendResult, String> {
-    let client = tls::client(&peer.fingerprint)?;
+    let saved = job
+        .service
+        .0
+        .lock()
+        .unwrap()
+        .trust
+        .outbound(peer.id)
+        .map_err(|_| "Could not read the saved pairing. Forget the device and pair again.")?;
+    let credential = if let Some(trust) = &saved {
+        if trust.fingerprint != peer.fingerprint {
+            return Err("The receiving device’s identity changed. Verify it in person before forgetting and pairing again.".into());
+        }
+        pair::Credential::Remembered(sender.id, &trust.secret)
+    } else {
+        let code = code.ok_or("Enter the receiving device’s six-digit code.")?;
+        job.service.check_send_code(code)?;
+        pair::Credential::Code(code)
+    };
+    let pin = saved.as_ref().map_or(peer.fingerprint.as_str(), |trust| {
+        trust.fingerprint.as_str()
+    });
+    let client = tls::client(pin)?;
     let file = draft.open().await?;
     let size = draft.preview.size;
     let base = format!("https://{}/v2", peer.address);
-    let (challenge, proof) = tokio::select! {
+    let pairing = tokio::select! {
         _ = job.status.cancel.cancelled() => return Ok(SendResult::Canceled),
-        pairing = pair::connect(&client, &base, &peer.fingerprint, code) => pairing?,
+        pairing = pair::connect(&client, &base, pin, credential) => pairing?,
     };
+    let challenge = pairing.challenge;
+    let remember_sender = (remember && saved.is_none()).then_some(sender.id);
     let transfer = async {
         let response = client
         .post(format!("{base}/offer"))
         .timeout(OFFER_TIMEOUT + Duration::from_secs(10))
         .json(&AuthorizedOffer {
             challenge,
-            proof,
+            proof: pairing.confirmation,
             metadata: Metadata {
-                sender,
+                sender: sender.name.clone(),
                 filename: draft.preview.filename.clone(),
                 size,
+                remember_sender,
             },
         })
         .send()
@@ -323,14 +399,45 @@ pub async fn send(
             }
             StatusCode::FORBIDDEN => return Err("The receiver declined the transfer.".into()),
             StatusCode::UNAUTHORIZED => {
-                return Err("The device code expired. Ask the receiver for a fresh one.".into())
+                return Err(if saved.is_some() {
+                    "The receiver revoked this pairing. Forget the device and pair again."
+                } else {
+                    "The device code expired. Ask the receiver for a fresh one."
+                }
+                .into())
             }
             StatusCode::CONFLICT => {
                 return Err("The receiving device is busy. Try again shortly.".into())
             }
             status => return Err(format!("The receiver rejected the request ({status}).")),
         }
-        let ticket: Uuid = small_json(response).await?;
+        let ticket = match small_json(response).await? {
+            Acceptance::Once(ticket) => ticket,
+            Acceptance::Remembered { ticket } if remember_sender.is_some() => {
+                let mut state = job.service.0.lock().unwrap();
+                if state
+                    .trust
+                    .remember_receiver(
+                        peer.id,
+                        &trust::SentTrust {
+                            name: peer.name.clone(),
+                            fingerprint: pin.to_owned(),
+                            secret: pairing.secret,
+                        },
+                    )
+                    .is_err()
+                {
+                    state.notice = Some(Notice::new(
+                        "Could not save the pairing on this PC.".into(),
+                        true,
+                    ));
+                }
+                ticket
+            }
+            Acceptance::Remembered { .. } => {
+                return Err("The receiver returned an unexpected pairing response.".into())
+            }
+        };
         let meter = job.status.meter.clone();
         meter.lock().unwrap().start();
         let cancel = job.status.cancel.clone();
@@ -404,6 +511,16 @@ pub async fn send(
 mod tests {
     use super::*;
 
+    fn test_device() -> Device {
+        Device {
+            id: Uuid::new_v4(),
+            name: "Test PC".into(),
+            platform: "windows".into(),
+            transfer_port: None,
+            transfer_fingerprint: None,
+        }
+    }
+
     async fn wait_for_offer(service: &Transfers) -> Offer {
         timeout(Duration::from_secs(5), async {
             loop {
@@ -419,7 +536,16 @@ mod tests {
 
     #[test]
     fn rejects_path_like_filenames() {
-        for name in ["", "../file", "dir\\file", "file:stream", "file.", "file\n"] {
+        for name in [
+            "",
+            "../file",
+            "dir\\file",
+            "file:stream",
+            "file.",
+            "file\n",
+            "NUL.txt",
+            "LPT¹.txt",
+        ] {
             assert!(!valid_filename(name));
         }
         assert!(valid_filename("report 2026.pdf"));
@@ -430,8 +556,11 @@ mod tests {
     async fn tls_code_consent_and_streaming() {
         use std::net::SocketAddr;
         let service = Transfers::default();
+        let sender = Transfers::default();
         let (port, fingerprint) = service.listen("Receiver".into()).await.unwrap();
+        let local = test_device();
         let peer = TransferPeer {
+            id: Uuid::new_v4(),
             name: "Receiver".into(),
             address: SocketAddr::from(([127, 0, 0, 1], port)),
             fingerprint,
@@ -441,15 +570,15 @@ mod tests {
         assert!(service.check_send_code(&code).is_err());
         let wrong_code = if code == "000000" { "000001" } else { "000000" };
         let dir = tempfile::tempdir().unwrap();
-        service.load_history(dir.path());
+        service.load_data(dir.path());
         let source = dir.path().join("source.bin");
         let saved = dir.path().join("saved.bin");
         let blob = vec![42u8; 2 * 1024 * 1024];
         tokio::fs::write(&source, &blob).await.unwrap();
         let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
-        let job = service.begin_send(Uuid::new_v4(), &draft, peer.name.clone());
+        let job = sender.begin_send(Uuid::new_v4(), &draft, peer.name.clone());
         assert!(service.snapshot().offer.is_none());
-        assert!(send(&peer, wrong_code, "Test PC".into(), &draft, &job)
+        assert!(send(&peer, Some(wrong_code), false, &local, &draft, &job)
             .await
             .unwrap_err()
             .contains("does not match"));
@@ -476,6 +605,7 @@ mod tests {
                     sender: "Test PC".into(),
                     filename: "forged.txt".into(),
                     size: 1,
+                    remember_sender: None,
                 },
             })
             .send()
@@ -486,11 +616,11 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(1050)).await;
         let declining = async {
             service
-                .decide(wait_for_offer(&service).await.id, None)
+                .decide(wait_for_offer(&service).await.id, None, false)
                 .unwrap();
         };
         let (declined, ()) = tokio::join!(
-            send(&peer, &code, "Test PC".into(), &draft, &job),
+            send(&peer, Some(&code), false, &local, &draft, &job),
             declining
         );
         assert!(declined.unwrap_err().contains("declined"));
@@ -503,12 +633,16 @@ mod tests {
             assert!(!saved.exists());
             let existing = dir.path().join("existing.bin");
             tokio::fs::write(&existing, b"keep me").await.unwrap();
-            assert!(service.decide(offer.id, Some(existing.clone())).is_err());
-            service.decide(offer.id, Some(saved.clone())).unwrap();
+            assert!(service
+                .decide(offer.id, Some(existing.clone()), false)
+                .is_err());
+            service
+                .decide(offer.id, Some(saved.clone()), false)
+                .unwrap();
             assert_eq!(tokio::fs::read(existing).await.unwrap(), b"keep me");
         };
         let (sent, ()) = tokio::join!(
-            send(&peer, &code, "Test PC".into(), &draft, &job),
+            send(&peer, Some(&code), false, &local, &draft, &job),
             approving
         );
         assert!(sent.unwrap() == SendResult::Sent);
@@ -528,7 +662,9 @@ mod tests {
         let receiver = Transfers::default();
         let sender = Transfers::default();
         let (port, fingerprint) = receiver.listen("Receiver".into()).await.unwrap();
+        let local = test_device();
         let peer = TransferPeer {
+            id: Uuid::new_v4(),
             name: "Receiver".into(),
             address: SocketAddr::from(([127, 0, 0, 1], port)),
             fingerprint,
@@ -545,7 +681,7 @@ mod tests {
             assert!(sender.cancel_send(id));
         };
         let (result, ()) = tokio::join!(
-            send(&peer, &code, "Test PC".into(), &draft, &job),
+            send(&peer, Some(&code), false, &local, &draft, &job),
             canceling
         );
         assert!(result.unwrap() == SendResult::Canceled);
@@ -556,18 +692,24 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(1050)).await;
         let client = tls::client(&peer.fingerprint).unwrap();
         let base = format!("https://{}/v2", peer.address);
-        let (challenge, proof) = pair::connect(&client, &base, &peer.fingerprint, &code)
-            .await
-            .unwrap();
+        let proof = pair::connect(
+            &client,
+            &base,
+            &peer.fingerprint,
+            pair::Credential::Code(&code),
+        )
+        .await
+        .unwrap();
         let offer = client
             .post(format!("{base}/offer"))
             .json(&AuthorizedOffer {
-                challenge,
-                proof,
+                challenge: proof.challenge,
+                proof: proof.confirmation,
                 metadata: Metadata {
                     sender: "Test PC".into(),
                     filename: "partial.bin".into(),
                     size: 6,
+                    remember_sender: None,
                 },
             })
             .send();
@@ -577,6 +719,7 @@ mod tests {
                 .decide(
                     wait_for_offer(&receiver).await.id,
                     Some(destination.clone()),
+                    false,
                 )
                 .unwrap();
         };
@@ -601,7 +744,7 @@ mod tests {
             })
             .await
             .expect("receiver should report bytes during upload");
-            assert!(receiver.cancel_receive(challenge));
+            assert!(receiver.cancel_receive(proof.challenge));
         };
         let (result, ()) = tokio::join!(timeout(Duration::from_secs(5), upload), cancel);
         if let Ok(response) = result.unwrap() {
@@ -631,7 +774,7 @@ mod tests {
         let interrupt = async {
             let offer = wait_for_offer(&receiver).await;
             receiver
-                .decide(offer.id, Some(destination.clone()))
+                .decide(offer.id, Some(destination.clone()), false)
                 .unwrap();
             timeout(Duration::from_secs(5), async {
                 loop {
@@ -652,10 +795,109 @@ mod tests {
             assert!(sender.cancel_send(id));
         };
         let (finished, ()) = tokio::join!(
-            send(&peer, &code, "Test PC".into(), &draft, &job),
+            send(&peer, Some(&code), false, &local, &draft, &job),
             interrupt
         );
         assert_eq!(finished.unwrap(), SendResult::Canceled);
         assert!(!destination.exists());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires loopback TCP"]
+    async fn remembered_pairing_survives_restart_and_blocks_an_impostor() {
+        use std::net::SocketAddr;
+        let receiver_dir = tempfile::tempdir().unwrap();
+        let sender_dir = tempfile::tempdir().unwrap();
+        let receiver = Transfers::default();
+        receiver.load_data(receiver_dir.path());
+        let sender = Transfers::default();
+        sender.load_data(sender_dir.path());
+        let (port, pin) = receiver.listen("Receiver".into()).await.unwrap();
+        let mut peer = TransferPeer {
+            id: Uuid::new_v4(),
+            name: "Receiver".into(),
+            address: SocketAddr::from(([127, 0, 0, 1], port)),
+            fingerprint: pin.clone(),
+        };
+        let code = receiver.share_code().unwrap();
+        let local = test_device();
+        let source = sender_dir.path().join("source.txt");
+        tokio::fs::write(&source, b"private file").await.unwrap();
+        let draft = Draft::prepare(source, peer.id).await.unwrap();
+        let job = sender.begin_send(Uuid::new_v4(), &draft, peer.name.clone());
+        let accept_once = async {
+            let offer = wait_for_offer(&receiver).await;
+            assert!(offer.can_remember);
+            assert!(!offer.sender_verified);
+            receiver
+                .decide(offer.id, Some(receiver_dir.path().join("first.txt")), true)
+                .unwrap();
+        };
+        let (result, ()) = tokio::join!(
+            send(&peer, Some(&code), true, &local, &draft, &job),
+            accept_once
+        );
+        assert_eq!(result.unwrap(), SendResult::Sent);
+        drop(job);
+
+        let receiver = Transfers::default();
+        receiver.load_data(receiver_dir.path());
+        let sender = Transfers::default();
+        sender.load_data(sender_dir.path());
+        let (port, new_pin) = receiver.listen("Receiver".into()).await.unwrap();
+        assert_eq!(new_pin, pin);
+        assert!(receiver.snapshot().code.is_none());
+        peer.address.set_port(port);
+        assert_eq!(sender.trust_status(peer.id, &pin).mode, "remembered");
+        let job = sender.begin_send(Uuid::new_v4(), &draft, peer.name.clone());
+        let approve = async {
+            let offer = wait_for_offer(&receiver).await;
+            assert!(offer.sender_verified);
+            assert!(!offer.can_remember);
+            assert_eq!(offer.sender, local.name);
+            receiver
+                .decide(
+                    offer.id,
+                    Some(receiver_dir.path().join("second.txt")),
+                    false,
+                )
+                .unwrap();
+        };
+        let (result, ()) = tokio::join!(send(&peer, None, false, &local, &draft, &job), approve);
+        assert_eq!(result.unwrap(), SendResult::Sent);
+        assert_eq!(
+            tokio::fs::read(receiver_dir.path().join("second.txt"))
+                .await
+                .unwrap(),
+            b"private file"
+        );
+
+        let impostor = Transfers::default();
+        let (fake_port, fake_pin) = impostor.listen("Receiver".into()).await.unwrap();
+        peer.address.set_port(fake_port);
+        peer.fingerprint = fake_pin;
+        assert_eq!(
+            sender.trust_status(peer.id, &peer.fingerprint).mode,
+            "changed"
+        );
+        assert!(send(&peer, None, false, &local, &draft, &job)
+            .await
+            .unwrap_err()
+            .contains("identity changed"));
+        peer.fingerprint = pin;
+        assert!(send(&peer, None, false, &local, &draft, &job)
+            .await
+            .unwrap_err()
+            .contains("verify"));
+        assert!(impostor.snapshot().offer.is_none());
+
+        receiver.forget_device(local.id).unwrap();
+        peer.address.set_port(port);
+        tokio::time::sleep(Duration::from_millis(1050)).await;
+        assert!(send(&peer, None, false, &local, &draft, &job)
+            .await
+            .unwrap_err()
+            .contains("did not recognize"));
+        assert!(receiver.snapshot().offer.is_none());
     }
 }

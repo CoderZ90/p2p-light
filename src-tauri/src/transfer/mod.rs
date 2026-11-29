@@ -3,6 +3,7 @@ mod history;
 mod pair;
 mod progress;
 mod tls;
+mod trust;
 mod wire;
 
 use axum_server::tls_rustls::RustlsConfig;
@@ -27,6 +28,8 @@ struct State {
     pairing: pair::Pairing,
     local_name: String,
     history: history::History,
+    storage: Option<PathBuf>,
+    trust: trust::Store,
     error: Option<String>,
     incoming: Option<Incoming>,
     sending: Option<Arc<SendStatus>>,
@@ -83,7 +86,8 @@ impl State {
 enum Incoming {
     Pending {
         offer: Offer,
-        decision: oneshot::Sender<Option<Uuid>>,
+        decision: oneshot::Sender<Option<wire::Acceptance>>,
+        grant: Option<(Uuid, trust::Secret)>,
     },
     Ready {
         offer: Offer,
@@ -132,6 +136,14 @@ pub struct Offer {
     pub sender: String,
     pub filename: String,
     pub size: u64,
+    pub sender_verified: bool,
+    pub can_remember: bool,
+}
+
+#[derive(Serialize)]
+pub struct TrustStatus {
+    mode: &'static str,
+    pub name: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -169,7 +181,8 @@ pub struct HistorySnapshot {
 
 impl Transfers {
     pub async fn listen(&self, local_name: String) -> Result<(u16, String), String> {
-        let (fingerprint, tls) = tls::server()?;
+        let storage = self.0.lock().unwrap().storage.clone();
+        let (fingerprint, tls) = tls::server(storage.as_deref())?;
         let listener = TcpListener::bind(("0.0.0.0", 0)).map_err(|err| err.to_string())?;
         listener
             .set_nonblocking(true)
@@ -207,7 +220,7 @@ impl Transfers {
             code: state
                 .fingerprint
                 .as_ref()
-                .and_then(|_| state.pairing.active_code())
+                .and_then(|_| state.pairing.displayed_code())
                 .map(str::to_owned),
             error: state.error.clone(),
             offer: match &state.incoming {
@@ -287,8 +300,40 @@ impl Transfers {
         Ok(())
     }
 
-    pub fn load_history(&self, dir: &Path) {
-        self.0.lock().unwrap().history = history::History::load(dir);
+    pub fn load_data(&self, dir: &Path) {
+        let mut state = self.0.lock().unwrap();
+        state.storage = Some(dir.to_owned());
+        state.trust = trust::Store::new(dir);
+        state.history = history::History::load(dir);
+    }
+
+    pub fn trust_status(&self, id: Uuid, fingerprint: &str) -> TrustStatus {
+        let state = self.0.lock().unwrap();
+        let (mode, name) = match state.trust.outbound(id) {
+            Ok(Some(peer)) if peer.fingerprint == fingerprint => ("remembered", Some(peer.name)),
+            Ok(None) => ("code", None),
+            Ok(Some(peer)) => ("changed", Some(peer.name)),
+            _ => ("changed", None),
+        };
+        TrustStatus { mode, name }
+    }
+
+    pub fn forget_device(&self, id: Uuid) -> Result<(), String> {
+        self.0
+            .lock()
+            .unwrap()
+            .trust
+            .forget(id)
+            .map_err(|_| "Could not forget the saved pairing.".into())
+    }
+
+    pub fn paired_devices(&self) -> Result<Vec<PairedDevice>, String> {
+        self.0
+            .lock()
+            .unwrap()
+            .trust
+            .paired_devices()
+            .map_err(|_| "Could not read the saved pairings.".into())
     }
 
     pub fn history(&self) -> HistorySnapshot {
@@ -316,36 +361,75 @@ impl Transfers {
         }
     }
 
-    pub fn decide(&self, id: Uuid, destination: Option<PathBuf>) -> Result<(), String> {
+    pub fn decide(
+        &self,
+        id: Uuid,
+        destination: Option<PathBuf>,
+        remember: bool,
+    ) -> Result<(), String> {
         if let Some(path) = &destination {
             if path.try_exists().map_err(|error| error.to_string())? {
                 return Err("A file already exists there. Choose a new filename.".into());
             }
         }
         let mut state = self.0.lock().unwrap();
-        if !matches!(&state.incoming, Some(Incoming::Pending { offer, .. }) if offer.id == id) {
+        let Some(Incoming::Pending {
+            offer,
+            decision,
+            grant,
+        }) = &state.incoming
+        else {
+            return Err("This transfer request has already expired.".into());
+        };
+        if offer.id != id || decision.is_closed() {
             return Err("This transfer request has already expired.".into());
         }
-        let Some(Incoming::Pending { offer, decision }) = state.incoming.take() else {
-            unreachable!();
-        };
-        if let Some(destination) = destination {
-            let ticket = Uuid::new_v4();
-            if decision.send(Some(ticket)).is_err() {
-                return Err("The sender disconnected. Ask them to try again.".into());
+        let grant_saved =
+            if let Some((peer_id, secret)) = grant.filter(|_| remember && destination.is_some()) {
+                state
+                    .trust
+                    .remember_sender(
+                        peer_id,
+                        &trust::ReceiveTrust {
+                            name: offer.sender.clone(),
+                            secret,
+                        },
+                    )
+                    .map_err(|_| {
+                        "Could not save this pairing. Uncheck Remember this sender to receive once."
+                    })?;
+                true
+            } else {
+                false
+            };
+        if let Some(Incoming::Pending {
+            offer, decision, ..
+        }) = state.incoming.take()
+        {
+            if let Some(destination) = destination {
+                let ticket = Uuid::new_v4();
+                let acceptance = if grant_saved {
+                    wire::Acceptance::Remembered { ticket }
+                } else {
+                    wire::Acceptance::Once(ticket)
+                };
+                if decision.send(Some(acceptance)).is_err() {
+                    return Err("The sender disconnected. Ask them to try again.".into());
+                }
+                state.incoming = Some(Incoming::Ready {
+                    offer,
+                    destination,
+                    ticket,
+                    deadline: Instant::now() + wire::START_TIMEOUT,
+                });
+            } else {
+                let _ = decision.send(None);
             }
-            state.incoming = Some(Incoming::Ready {
-                offer,
-                destination,
-                ticket,
-                deadline: Instant::now() + wire::START_TIMEOUT,
-            });
-        } else {
-            let _ = decision.send(None);
         }
         Ok(())
     }
 }
 
 pub use draft::{Draft, Preview};
+pub use trust::PairedDevice;
 pub use wire::send;
