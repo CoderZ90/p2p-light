@@ -249,7 +249,7 @@ code { font-family: ui-monospace, Consolas, monospace; }
   .device-emblem .symbol { font-size: 29px; }
   .local-info { margin: 0; }
   .device-name { font-size: 21px; }
-  details { grid-column: 2; margin-top: 5px; }
+  .identity-actions { grid-column: 2; }
   .nearby { min-height: 290px; padding: 13px; }
   .empty { min-height: 218px; }
   .peer-list { max-height: none; }
@@ -257,11 +257,59 @@ code { font-family: ui-monospace, Consolas, monospace; }
 
 @media (max-width: 430px) {
   .section-head h2 { font-size: 19px; }
-  .peer { grid-template-columns: auto minmax(0, 1fr); gap: 1px 10px; }
-  .peer-icon { grid-row: span 2; }
-  .address { grid-column: 2; }
+  .peer { gap: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+.transfer-panel {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 21px;
+  background: var(--identity);
+  color: var(--on-identity);
+}
+.transfer-panel h3 { font-size: 18px; font-weight: 650; }
+.transfer-panel p, .transfer-panel label, .receive-code p { color: var(--identity-muted); overflow-wrap: anywhere; }
+.transfer-size { color: var(--muted); font-size: 12px; }
+.transfer-panel .transfer-size { color: var(--identity-muted); white-space: nowrap; }
+.transfer-panel strong { color: var(--on-identity); }
+.transfer-panel input, .receive-code textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--outline);
+  border-radius: 13px;
+  background: var(--well);
+  color: var(--ink);
+  font: 14px ui-monospace, Consolas, monospace;
+}
+.transfer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.transfer-button {
+  cursor: pointer;
+  min-height: 44px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 620;
+  transition: border-radius 240ms var(--spring), scale 240ms var(--spring), background-color 150ms ease;
+}
+.transfer-button.subtle { background: var(--secondary); color: var(--on-secondary); }
+.transfer-button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 1px currentColor; color: var(--primary); }
+.transfer-button:active:not(:disabled) { scale: .95; border-radius: 13px; }
+.transfer-button:disabled { cursor: default; opacity: .54; }
+.transfer-notice { padding: 5px 6px; color: var(--muted); overflow-wrap: anywhere; }
+.transfer-error, .transfer-panel .transfer-error { color: var(--error); overflow-wrap: anywhere; }
+.transfer-panel progress { width: 100%; height: 12px; accent-color: var(--primary); }
+.identity-actions { margin-top: auto; }
+.device-id { margin-top: 8px; }
+.device-id summary { background: var(--secondary); color: var(--on-secondary); }
+.receive-code p { margin: 8px 0; font-size: 13px; }
+.receive-code textarea { display: block; resize: none; overflow-wrap: anywhere; }
+.receive-code .transfer-button { margin-top: 8px; }
+.peer .address { display: block; margin-top: 2px; }

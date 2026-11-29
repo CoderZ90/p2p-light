@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { IncomingTransfer, ReceiveCode, SendTransfer, type TransferSnapshot } from './transfers';
 import './style.css';
 
-type Device = { id: string; name: string; platform: string };
+type Device = { id: string; name: string; platform: string; transfer_port?: number };
 type Snapshot = {
     local: Device | null;
     active: boolean;
@@ -12,9 +13,10 @@ type Snapshot = {
     peers: (Device & { address: string })[];
 };
 
-function useDiscovery() {
+function useAirMesh() {
     const [data, setData] = useState<Snapshot | null>(null);
     const [problem, setProblem] = useState('');
+    const [transfers, setTransfers] = useState<TransferSnapshot | null>(null);
     useEffect(() => {
         if (!isTauri()) {
             setProblem(
@@ -26,9 +28,13 @@ function useDiscovery() {
         let timer: ReturnType<typeof setTimeout>;
         async function refresh() {
             try {
-                const snapshot = await invoke<Snapshot>('discovery_snapshot');
+                const [snapshot, transferSnapshot] = await Promise.all([
+                    invoke<Snapshot>('discovery_snapshot'),
+                    invoke<TransferSnapshot>('transfer_snapshot').catch(() => null),
+                ]);
                 if (!closed) {
                     setData(snapshot);
+                    setTransfers(transferSnapshot);
                     setProblem('');
                 }
             } catch (err) {
@@ -48,7 +54,7 @@ function useDiscovery() {
             clearTimeout(timer);
         };
     }, []);
-    return { data, problem: problem || data?.error || '' };
+    return { data, transfers, problem: problem || data?.error || '' };
 }
 
 function Symbol({ name, className = "" }: { name: string; className?: string }) {
@@ -56,7 +62,9 @@ function Symbol({ name, className = "" }: { name: string; className?: string }) 
 }
 
 function App() {
-  const { data, problem } = useDiscovery()
+  const { data, transfers, problem } = useAirMesh()
+  const [selected, setSelected] = useState<Device | null>(null)
+  const [sendResult, setSendResult] = useState<{ text: string; error: boolean } | null>(null)
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     try { return localStorage.getItem("airmesh-theme") === "light" ? "light" : "dark" }
     catch { return "dark" }
@@ -91,7 +99,7 @@ function App() {
       <main>
         <div className="heading">
           <h1>Device discovery</h1>
-          <p>Find AirMesh devices on your local network.</p>
+          <p>Find devices and share files on your local network.</p>
         </div>
 
         <div className="workspace">
@@ -102,12 +110,16 @@ function App() {
               <p className="device-name">{local?.name ?? (problem ? "Identity unavailable" : "Loading identity…")}</p>
               {local && <p className="platform">{local.platform}</p>}
             </div>
-            {local && (
-              <details>
-                <summary><Symbol name="code" />Device ID<Symbol name="expand_more" className="chevron" /></summary>
-                <code>{local.id}</code>
-              </details>
-            )}
+            <div className="identity-actions">
+              {transfers?.code && <ReceiveCode code={transfers.code} />}
+              {local && (
+                <details className="device-id">
+                  <summary><Symbol name="code" />Device ID<Symbol name="expand_more" className="chevron" /></summary>
+                  <code>{local.id}</code>
+                </details>
+              )}
+            </div>
+            {transfers?.error && <p className="transfer-error" role="status">{transfers.error}</p>}
           </section>
 
           <section className="nearby" aria-labelledby="nearby-title">
@@ -118,14 +130,25 @@ function App() {
               </span>
             </div>
             <span className="sr-only" role="status" aria-atomic="true">{active ? `${peers.length} nearby devices` : ""}</span>
+            <IncomingTransfer snapshot={transfers} />
+            {selected && <SendTransfer key={selected.id} peer={selected} close={() => setSelected(null)} setResult={setSendResult} />}
+            {sendResult && <p className={`transfer-notice ${sendResult.error ? "transfer-error" : ""}`} role={sendResult.error ? "alert" : "status"}>{sendResult.text}</p>}
 
             {active && peers.length > 0 ? (
               <ul className="peer-list" aria-label="Discovered devices">
                 {peers.map(peer => (
                   <li key={peer.id} className="peer">
                     <span className="peer-icon"><Symbol name="desktop_windows" /></span>
-                    <div className="peer-info"><strong>{peer.name}</strong><span className="platform">{peer.platform}</span></div>
-                    <code className="address">{peer.address}</code>
+                    <div className="peer-info">
+                      <strong>{peer.name}</strong>
+                      <span className="platform">{peer.platform}</span>
+                      <code className="address">{peer.address}</code>
+                    </div>
+                    {peer.transfer_port ? (
+                      <button className="transfer-button subtle" type="button" disabled={selected !== null}
+                        aria-label={`Send a file to ${peer.name}`}
+                        onClick={() => { setSendResult(null); setSelected(peer) }}>Send</button>
+                    ) : <span className="transfer-size">Discovery only</span>}
                   </li>
                 ))}
               </ul>
