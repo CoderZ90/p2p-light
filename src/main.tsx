@@ -51,15 +51,9 @@ function useAirMesh() {
         let timer: ReturnType<typeof setTimeout>;
         async function refresh() {
             try {
-                const [snapshot, transferSnapshot] = await Promise.all([
-                    invoke<Snapshot>('discovery_snapshot'),
-                    invoke<TransferSnapshot>('transfer_snapshot').catch(
-                        () => null,
-                    ),
-                ]);
+                const snapshot = await invoke<Snapshot>('discovery_snapshot');
                 if (!closed) {
                     setData(snapshot);
-                    setTransfers(transferSnapshot);
                     setProblem('');
                 }
             } catch (err) {
@@ -71,6 +65,23 @@ function useAirMesh() {
                 }
             } finally {
                 if (!closed) timer = setTimeout(refresh, 2000);
+            }
+        }
+        void refresh();
+        return () => {
+            closed = true;
+            clearTimeout(timer);
+        };
+    }, []);
+    useEffect(() => {
+        if (!isTauri()) return;
+        let closed = false;
+        let timer: ReturnType<typeof setTimeout>;
+        async function refresh() {
+            const snapshot = await invoke<TransferSnapshot>('transfer_snapshot').catch(() => null);
+            if (!closed) {
+                setTransfers(snapshot);
+                timer = setTimeout(refresh, snapshot?.receiving || snapshot?.sending ? 300 : 900);
             }
         }
         void refresh();
@@ -227,6 +238,7 @@ function App() {
                         History
                     </button>
                 </nav>
+                <ReceiveProgress receiving={transfers?.receiving ?? null} notify={notify} />
                 {view === 'history' && (
                     <TransferHistory
                         revision={`${sentCount}:${incomingNotice?.id ?? ''}`}
@@ -298,21 +310,6 @@ function App() {
                         >
                             {active ? `${peers.length} nearby devices` : ''}
                         </span>
-                        <ReceiveProgress
-                            receiving={transfers?.receiving ?? null}
-                        />
-                        {selected && (
-                            <SendTransfer
-                                key={selected.id}
-                                peer={selected}
-                                ownCode={transfers?.code ?? null}
-                                close={() => setSelected(null)}
-                                onSent={() =>
-                                    setSentCount((count) => count + 1)
-                                }
-                                notify={notify}
-                            />
-                        )}
 
                         {active && peers.length > 0 ? (
                             <ul
@@ -382,6 +379,17 @@ function App() {
                     </section>
                 </div>
             </main>
+            {selected && (
+                <SendTransfer
+                    key={selected.id}
+                    peer={selected}
+                    ownCode={transfers?.code ?? null}
+                    progress={transfers?.sending ?? null}
+                    close={() => setSelected(null)}
+                    onSent={() => setSentCount((count) => count + 1)}
+                    notify={notify}
+                />
+            )}
             {transfers?.offer && (
                 <IncomingOffer
                     key={transfers.offer.id}

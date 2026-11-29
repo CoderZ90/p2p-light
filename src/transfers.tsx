@@ -5,11 +5,16 @@ import { Dialog } from './dialog';
 type Offer = { id: string; sender: string; filename: string; size: number };
 export type Notice = { text: string; error?: boolean };
 type Notify = (notice: Notice) => void;
+type Progress = {
+    id: string; filename: string; peer: string; size: number; bytes: number;
+    bytes_per_second: number | null; remaining_seconds: number | null; started: boolean;
+};
 export type TransferSnapshot = {
     code: string | null;
     error: string | null;
     offer: Offer | null;
-    receiving: [Offer, number] | null;
+    receiving: Progress | null;
+    sending: Progress | null;
     notice: (Notice & { id: string }) | null;
 };
 
@@ -157,25 +162,66 @@ function fileSize(bytes: number) {
     return `${(bytes / 1024 ** level).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${units[level - 1]}`;
 }
 
-export function ReceiveProgress({
-    receiving,
-}: {
-    receiving: TransferSnapshot['receiving'];
-}) {
-    if (!receiving) return null;
-    const [offer, received] = receiving;
-    const percent = offer.size ? Math.round((100 * received) / offer.size) : 0;
+function remainingLabel(seconds: number) {
+    if (seconds < 60) return `${seconds}s left`;
+    const minutes = Math.ceil(seconds / 60);
+    if (minutes < 60) return `${minutes}m left`;
+    return `${Math.floor(minutes / 60)}h ${minutes % 60}m left`;
+}
+
+function ProgressMeter({ transfer, label }: { transfer: Progress; label: string }) {
+    const percent = transfer.size
+        ? Math.floor(100 * transfer.bytes / transfer.size)
+        : undefined;
     return (
-        <section className="transfer-panel" aria-label="Receiving file">
-            <h3>Receiving {offer.filename}</h3>
-            <progress value={percent} max={100} aria-label="Receive progress" />
-            <p>
-                {fileSize(received)} of {fileSize(offer.size)}
-            </p>
-        </section>
+        <div className="transfer-meter">
+            <progress value={percent} max={100} aria-label={label} />
+            <div className="transfer-meter-stats">
+                <span>{fileSize(transfer.bytes)} of {fileSize(transfer.size)}</span>
+                {transfer.bytes_per_second != null && <span>{fileSize(transfer.bytes_per_second)}/s</span>}
+                {transfer.bytes < transfer.size && <span>{transfer.remaining_seconds == null
+                    ? 'Estimating time…'
+                    : remainingLabel(transfer.remaining_seconds)}</span>}
+            </div>
+        </div>
     );
 }
 
+export function ReceiveProgress({ receiving, notify }: {
+    receiving: Progress | null;
+    notify: Notify;
+}) {
+    const [canceled, setCanceled] = useState<string | null>(null);
+    if (!receiving) return null;
+    const transfer = receiving;
+
+    async function cancel() {
+        setCanceled(transfer.id);
+        try {
+            if (!(await invoke<boolean>('cancel_receive', { id: transfer.id }))) setCanceled(null);
+        } catch (error) {
+            setCanceled(null);
+            notify({ text: String(error), error: true });
+        }
+    }
+
+    return (
+        <section className="transfer-panel receive-panel" aria-label="Receiving file">
+            <h3>{transfer.filename}</h3>
+            <p>From {transfer.peer}</p>
+            {transfer.started && <ProgressMeter transfer={transfer} label="Receive progress" />}
+            <div className="transfer-progress-actions">
+                <p role="status">{canceled === transfer.id
+                    ? 'Canceling…'
+                    : !transfer.started
+                      ? 'Waiting for the sender…'
+                      : transfer.bytes === transfer.size ? 'Saving file…' : 'Receiving file…'}</p>
+                <button type="button" className="transfer-button subtle" disabled={canceled === transfer.id}
+                    onClick={() => void cancel()}>Cancel transfer</button>
+            </div>
+        </section>
+    );
+}
 export function IncomingOffer({
     offer,
     notify,
@@ -263,159 +309,172 @@ type Preview = {
     truncated: boolean;
 };
 
+type SendResult = 'sent' | 'canceled' | 'cancellation_unconfirmed';
+
 export function SendTransfer({
-    peer,
-    ownCode,
-    close,
-    onSent,
-    notify,
+    peer, ownCode, progress, close, onSent, notify,
 }: {
     peer: { id: string; name: string };
     ownCode: string | null;
+    progress: Progress | null;
     close: () => void;
     onSent: () => void;
     notify: Notify;
 }) {
     const [code, setCode] = useState('');
     const [preview, setPreview] = useState<Preview | null>(null);
-    const [working, setWorking] = useState<'choosing' | 'sending' | null>(null);
+    const [choosing, setChoosing] = useState(false);
+    const [attempt, setAttempt] = useState<string | null>(null);
+    const [canceling, setCanceling] = useState(false);
+    const [failure, setFailure] = useState('');
     const [imageError, setImageError] = useState(false);
+    const field = useRef<HTMLInputElement>(null);
     const own = Boolean(ownCode && code === ownCode);
+    const transfer = progress?.id === attempt ? progress : null;
+
+    function reportError(error: unknown) {
+        const text = String(error);
+        setFailure(text);
+        notify({ text, error: true });
+    }
+
+    function updateCode(value: string) {
+        setCode(value.replace(/\D/g, '').slice(0, 6));
+        setFailure('');
+    }
+
+    async function pasteCode() {
+        try {
+            const value = await navigator.clipboard.readText();
+            const digits = value.trim().replace(/[\s-]/g, '');
+            if (!/^\d{6}$/.test(digits)) {
+                setFailure('The clipboard does not contain a six-digit code.');
+                return;
+            }
+            updateCode(digits);
+        } catch {
+            setFailure('Press Ctrl+V in the code field to paste.');
+        }
+        field.current?.focus();
+    }
 
     async function choose() {
-        setWorking('choosing');
+        setChoosing(true);
+        setFailure('');
         try {
-            const file = await invoke<Preview | null>('choose_file', {
-                peerId: peer.id,
-            });
+            const file = await invoke<Preview | null>('choose_file', { peerId: peer.id });
             if (file) {
                 setPreview(file);
                 setImageError(false);
             }
         } catch (error) {
-            notify({ text: String(error), error: true });
+            reportError(error);
         } finally {
-            setWorking(null);
+            setChoosing(false);
         }
     }
 
     async function send(event: React.FormEvent) {
         event.preventDefault();
-        if (!preview || working || !/^\d{6}$/.test(code)) return;
+        if (!preview || choosing || attempt || !/^\d{6}$/.test(code)) return;
         if (own) {
-            notify({
-                text: 'Enter the receiving device’s code instead of your own.',
-                error: true,
-            });
+            reportError('Enter the receiving device’s code instead of your own.');
             return;
         }
-        setWorking('sending');
+        const attemptId = crypto.randomUUID();
+        setFailure('');
+        setAttempt(attemptId);
         try {
-            await invoke('send_file', { draftId: preview.id, code });
-            notify({ text: `Sent ${preview.filename} to ${peer.name}.` });
-            onSent();
-            close();
+            const result = await invoke<SendResult>('send_file', { draftId: preview.id, attemptId, code });
+            if (result === 'sent') {
+                notify({ text: `Sent ${preview.filename} to ${peer.name}.` });
+                onSent();
+                close();
+            } else {
+                notify(result === 'canceled'
+                    ? { text: 'Transfer canceled.' }
+                    : { text: 'Stopped sending. The receiver could not confirm cancellation.', error: true });
+                close();
+            }
         } catch (error) {
-            notify({ text: String(error), error: true });
+            reportError(error);
         } finally {
-            setWorking(null);
+            setAttempt(null);
+            setCanceling(false);
+        }
+    }
+
+    async function cancel() {
+        if (!attempt || canceling) return;
+        setCanceling(true);
+        try {
+            if (!(await invoke<boolean>('cancel_send', { id: attempt }))) setCanceling(false);
+        } catch (error) {
+            reportError(error);
+            setCanceling(false);
         }
     }
 
     return (
-        <form
-            className="transfer-panel"
-            onSubmit={send}
-            aria-label={`Send a file to ${peer.name}`}
-        >
-            <h3>Send to {peer.name}</h3>
-            <label htmlFor="peer-code">Receiving device’s six-digit code</label>
-            <input
-                id="peer-code"
-                value={code}
-                onChange={(event) =>
-                    setCode(
-                        event.currentTarget.value
-                            .replace(/\D/g, '')
-                            .slice(0, 6),
-                    )
-                }
-                inputMode="numeric"
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-                disabled={working !== null}
-                aria-invalid={own}
-                aria-describedby={own ? 'own-code-error' : undefined}
-            />
-            {own && (
-                <p id="own-code-error" className="transfer-error">
-                    That’s this device’s code.
-                </p>
-            )}
-            {preview && (
-                <div className="file-preview" aria-label="File preview">
-                    <div className="preview-heading">
-                        <strong>{preview.filename}</strong>
-                        <span className="transfer-size">
-                            {fileSize(preview.size)}
-                        </span>
+        <Dialog titleId="send-title" onDismiss={() => { if (!attempt && !choosing) close(); }}>
+            <h2 id="send-title">{attempt ? 'Sending to' : 'Send to'} {peer.name}</h2>
+            {attempt ? (
+                <>
+                    {preview && <p className="sending-file"><strong>{preview.filename}</strong></p>}
+                    {transfer?.started && <ProgressMeter transfer={transfer} label="Send progress" />}
+                    <p role="status">{canceling
+                        ? 'Canceling…'
+                        : !transfer
+                          ? 'Contacting the receiver…'
+                          : !transfer.started
+                            ? 'Waiting for approval…'
+                            : transfer.bytes === transfer.size ? 'Waiting for the receiver to save…' : 'Sending file…'}</p>
+                    {failure && <p className="transfer-error" role="alert">{failure}</p>}
+                    <div className="dialog-actions">
+                        <button type="button" className="transfer-button subtle" disabled={canceling}
+                            onClick={() => void cancel()}>Cancel transfer</button>
                     </div>
-                    {preview.image && !imageError && (
-                        <img
-                            src={preview.image}
-                            alt={`Preview of ${preview.filename}`}
-                            onError={() => setImageError(true)}
-                        />
+                </>
+            ) : (
+                <form className="send-form" onSubmit={send}>
+                    <div className="code-label">
+                        <label htmlFor="peer-code">Receiver’s six-digit code</label>
+                        <button type="button" className="paste-code" onClick={() => void pasteCode()}>Paste code</button>
+                    </div>
+                    <div className="code-entry">
+                        <div className="code-digits" aria-hidden="true">
+                            {Array.from({ length: 6 }, (_, index) => (
+                                <span key={index} className={`code-digit ${code[index] ? 'filled' : ''}`}>{code[index] ?? ''}</span>
+                            ))}
+                        </div>
+                        <input ref={field} id="peer-code" value={code} onChange={event => updateCode(event.currentTarget.value)}
+                            onPaste={event => { event.preventDefault(); updateCode(event.clipboardData.getData('text')); }}
+                            inputMode="numeric" autoFocus autoComplete="one-time-code" spellCheck={false}
+                            aria-invalid={own} aria-describedby={own ? 'own-code-error' : undefined} />
+                    </div>
+                    {own && <p id="own-code-error" className="transfer-error">That’s this device’s code.</p>}
+                    {preview && (
+                        <div className="file-preview" aria-label="File preview">
+                            <div className="preview-heading">
+                                <strong>{preview.filename}</strong>
+                                <span className="transfer-size">{fileSize(preview.size)}</span>
+                            </div>
+                            {preview.image && !imageError && <img src={preview.image} alt={`Preview of ${preview.filename}`} onError={() => setImageError(true)} />}
+                            {preview.text !== null && <pre tabIndex={0}>{preview.text}{preview.truncated && '\n…'}</pre>}
+                        </div>
                     )}
-                    {preview.text !== null && (
-                        <pre tabIndex={0}>
-                            {preview.text}
-                            {preview.truncated && '\n…'}
-                        </pre>
-                    )}
-                    {(!preview.image || imageError) &&
-                        preview.text === null && (
-                            <p>Preview shows file details.</p>
-                        )}
-                </div>
+                    {failure && <p className="transfer-error" role="alert">{failure}</p>}
+                    <div className="dialog-actions">
+                        <button type="button" className="transfer-button subtle" disabled={choosing} onClick={close}>Cancel</button>
+                        <button type="button" className={`transfer-button ${preview ? 'subtle' : ''}`}
+                            disabled={choosing} onClick={() => void choose()}>{preview ? 'Change file' : 'Choose file'}</button>
+                        {preview && <button className="transfer-button" disabled={choosing || !/^\d{6}$/.test(code)} type="submit">Send file</button>}
+                    </div>
+                </form>
             )}
-            <div className="transfer-actions">
-                {preview && (
-                    <button
-                        className="transfer-button"
-                        disabled={working !== null || !/^\d{6}$/.test(code)}
-                        type="submit"
-                    >
-                        Send file
-                    </button>
-                )}
-                <button
-                    className={`transfer-button ${preview ? 'subtle' : ''}`}
-                    disabled={working !== null}
-                    type="button"
-                    onClick={() => void choose()}
-                >
-                    {preview ? 'Change file' : 'Choose file'}
-                </button>
-                <button
-                    className="transfer-button subtle"
-                    disabled={working !== null}
-                    type="button"
-                    onClick={close}
-                >
-                    Cancel
-                </button>
-            </div>
-            {working === 'sending' && (
-                <p role="status">
-                    Waiting for approval. The file will send once accepted.
-                </p>
-            )}
-        </form>
+        </Dialog>
     );
 }
-
 type Entry = {
     id: string;
     filename: string;

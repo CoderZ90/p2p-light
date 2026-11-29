@@ -5,10 +5,12 @@ AirMesh discovers other AirMesh desktops and sends files over the local network.
 ## Send a file
 
 1. On the receiving PC, open **Device ID** and share the six-digit code with the sender through a trusted channel or in person.
-2. On the sending PC, select **Send** beside the receiving device, enter its code, and choose a file. Review its name, size, and inline preview when available. Select **Send file** to make the request.
+2. On the sending PC, select **Send** beside the receiving device. Type the code or paste it to fill all six slots, then choose a file. Review the preview and select **Send file** to make the request.
 3. On the receiving PC, review the request and choose a save location or decline it. AirMesh saves to a new filename. If the destination already exists, choose a different name.
 
 Both copies need the six-digit-code build to transfer files. Earlier versions can still appear as **Discovery only**. A device code expires ten minutes after generation. Open **Device ID** to get a new one. **History** shows the last 200 completed transfers on this device, including both device names and the filename. AirMesh stores this history locally.
+
+Both PCs show bytes transferred, average speed, and an estimated time remaining. Use **Cancel transfer** on either PC to stop an in-progress transfer. A canceled upload discards the partial file on the receiver. Update both PCs for cancellation confirmation across the network.
 
 ## Run from source
 
