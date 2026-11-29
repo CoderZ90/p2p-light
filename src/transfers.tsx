@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { invoke } from "@tauri-apps/api/core"
+import { Dialog } from "./dialog"
 
 type Offer = { id: string; sender: string; filename: string; size: number }
 export type Notice = { text: string; error?: boolean }
@@ -15,13 +16,16 @@ export type TransferSnapshot = {
 export function DeviceCode({ code, notify, setCode }: {
   code: string | null; notify: Notify; setCode: (code: string) => void
 }) {
-  const field = useRef<HTMLInputElement>(null)
+  const digits = useRef<HTMLDivElement>(null)
   const [generating, setGenerating] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [feedback, setFeedback] = useState<Notice | null>(null)
 
   async function generate() {
     setGenerating(true)
+    setFeedback(null)
     try { setCode(await invoke<string>("share_device_code")) }
-    catch (error) { notify({ text: String(error), error: true }) }
+    catch (error) { setFeedback({ text: String(error), error: true }) }
     finally { setGenerating(false) }
   }
 
@@ -29,29 +33,56 @@ export function DeviceCode({ code, notify, setCode }: {
     if (!code) return
     try {
       await navigator.clipboard.writeText(code)
-      notify({ text: "Device code copied." })
+      setFeedback({ text: "Code copied." })
     } catch {
-      field.current?.focus()
-      notify({ text: "Could not copy automatically. The code is selected.", error: true })
+      const selection = window.getSelection()
+      if (selection && digits.current) {
+        const range = document.createRange()
+        range.selectNodeContents(digits.current)
+        selection.removeAllRanges()
+        selection.addRange(range)
+      }
+      setFeedback({ text: "Could not copy automatically. You can copy the selected digits.", error: true })
     }
   }
 
+  function launch() {
+    setOpen(true)
+    setFeedback(null)
+    if (!code && !generating) void generate()
+  }
+
+  function dismiss() {
+    setOpen(false)
+    if (feedback?.error) notify(feedback)
+  }
+
   return (
-    <details className="device-id" onToggle={event => {
-      if (event.currentTarget.open && !code && !generating) void generate()
-    }}>
-      <summary>Device ID</summary>
-      {code ? <>
-        <input className="device-code" ref={field} aria-label="Device code" readOnly value={code}
-          onFocus={event => event.currentTarget.select()} />
-        <p>Share this code with the sender. It expires after 10 minutes.</p>
-        <button type="button" className="transfer-button subtle" onClick={() => void copy()}>Copy code</button>
-      </> : (
-        <button type="button" className="transfer-button subtle" disabled={generating} onClick={() => void generate()}>
-          {generating ? "Generating…" : "Generate code"}
-        </button>
+    <>
+      <button type="button" className="transfer-button device-id" aria-haspopup="dialog" onClick={launch}>Device ID</button>
+      {open && (
+        <Dialog titleId="device-code-title" onDismiss={dismiss}>
+          <h2 id="device-code-title">Device ID</h2>
+          <p>Share this code with the sender. It expires after 10 minutes.</p>
+          {code && (
+            <div ref={digits} className="code-digits" role="img" aria-label={`Device code ${code.split("").join(" ")}`}>
+              {code.split("").map((digit, index) => <span key={index} className="code-digit" aria-hidden="true">{digit}</span>)}
+            </div>
+          )}
+          {feedback && <p className={feedback.error ? "transfer-error" : ""} role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
+          <div className="dialog-actions">
+            <button type="button" className="transfer-button subtle" autoFocus onClick={dismiss}>Done</button>
+            {code ? (
+              <button type="button" className="transfer-button" onClick={() => void copy()}>Copy code</button>
+            ) : (
+              <button type="button" className="transfer-button" disabled={generating} onClick={() => void generate()}>
+                {generating ? "Generating…" : "Generate code"}
+              </button>
+            )}
+          </div>
+        </Dialog>
       )}
-    </details>
+    </>
   )
 }
 
@@ -62,39 +93,58 @@ function fileSize(bytes: number) {
   return `${(bytes / 1024 ** level).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${units[level - 1]}`
 }
 
-export function IncomingTransfer({ snapshot, notify }: { snapshot: TransferSnapshot | null; notify: Notify }) {
-  const [working, setWorking] = useState(false)
-  if (snapshot?.receiving) {
-    const [offer, received] = snapshot.receiving
-    const percent = offer.size ? Math.round(100 * received / offer.size) : 0
-    return (
-      <section className="transfer-panel" aria-label="Receiving file">
-        <h3>Receiving {offer.filename}</h3>
-        <progress value={percent} max={100} aria-label="Receive progress" />
-        <p>{fileSize(received)} of {fileSize(offer.size)}</p>
-      </section>
-    )
-  }
-  const offer = snapshot?.offer
-  if (!offer) return null
-
-  async function decide(id: string, accept: boolean) {
-    setWorking(true)
-    try { await invoke("decide_transfer", { offerId: id, accept }) }
-    catch (error) { notify({ text: String(error), error: true }) }
-    finally { setWorking(false) }
-  }
-
+export function ReceiveProgress({ receiving }: { receiving: TransferSnapshot["receiving"] }) {
+  if (!receiving) return null
+  const [offer, received] = receiving
+  const percent = offer.size ? Math.round(100 * received / offer.size) : 0
   return (
-    <section className="transfer-panel" aria-label="Incoming file request">
-      <h3>Incoming file</h3>
-      <p><strong>{offer.filename}</strong> <span className="transfer-size">{fileSize(offer.size)}</span></p>
-      <p>From {offer.sender} (unverified name)</p>
-      <div className="transfer-actions">
-        <button type="button" className="transfer-button" disabled={working} onClick={() => void decide(offer.id, true)}>Choose save location</button>
-        <button type="button" className="transfer-button subtle" disabled={working} onClick={() => void decide(offer.id, false)}>Decline</button>
-      </div>
+    <section className="transfer-panel" aria-label="Receiving file">
+      <h3>Receiving {offer.filename}</h3>
+      <progress value={percent} max={100} aria-label="Receive progress" />
+      <p>{fileSize(received)} of {fileSize(offer.size)}</p>
     </section>
+  )
+}
+
+export function IncomingOffer({ offer, notify }: { offer: Offer; notify: Notify }) {
+  const [action, setAction] = useState<"accept" | "decline" | null>(null)
+  const [handled, setHandled] = useState(false)
+  const [failure, setFailure] = useState("")
+
+  async function decide(accept: boolean) {
+    if (action) return
+    setAction(accept ? "accept" : "decline")
+    setFailure("")
+    try {
+      if (await invoke<boolean>("decide_transfer", { offerId: offer.id, accept })) setHandled(true)
+    } catch (error) {
+      const text = String(error)
+      setFailure(text)
+      notify({ text, error: true })
+    } finally {
+      setAction(null)
+    }
+  }
+
+  if (handled) return null
+  return (
+    <Dialog titleId="incoming-title" onDismiss={() => void decide(false)}>
+      <h2 id="incoming-title">Incoming file</h2>
+      <p>From <strong>{offer.sender}</strong> (unverified name)</p>
+      <div className="offer-file">
+        <span className="symbol" aria-hidden="true">dns</span>
+        <div><strong>{offer.filename}</strong><p>{fileSize(offer.size)}</p></div>
+      </div>
+      {failure && <p className="transfer-error" role="alert">{failure}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="transfer-button subtle" autoFocus disabled={action !== null} onClick={() => void decide(false)}>
+          {action === "decline" ? "Declining…" : "Decline"}
+        </button>
+        <button type="button" className="transfer-button" disabled={action !== null} onClick={() => void decide(true)}>
+          {action === "accept" ? "Choosing location…" : "Accept and save"}
+        </button>
+      </div>
+    </Dialog>
   )
 }
 
