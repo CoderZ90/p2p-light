@@ -20,6 +20,8 @@ import {
 } from './transfers';
 import './style.css';
 
+const appIcon = new URL('../src-tauri/icons/icon.png', import.meta.url).href;
+
 type Device = {
     id: string;
     name: string;
@@ -157,9 +159,7 @@ function App() {
         <div className="shell">
             <header className="toolbar">
                 <div className="brand">
-                    <span className="brand-mark">
-                        <Symbol name="podcasts" />
-                    </span>
+                    <img src={appIcon} width={39} height={39} alt="" className="shrink-0" />
                     AirMesh
                 </div>
                 <div className="appearance">
