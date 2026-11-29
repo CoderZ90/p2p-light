@@ -16,6 +16,7 @@ import {
     ReceiveProgress,
     SendTransfer,
     TransferHistory,
+    FolderAction,
     type Notice,
     type TransferSnapshot,
 } from './transfers';
@@ -29,6 +30,7 @@ type Device = {
     platform: string;
     transfer_port?: number;
     transfer_fingerprint?: string;
+    transfer_batch?: boolean;
 };
 type Snapshot = {
     local: Device | null;
@@ -81,7 +83,15 @@ function useAirMesh() {
         async function refresh() {
             const snapshot = await invoke<TransferSnapshot>('transfer_snapshot').catch(() => null);
             if (!closed) {
-                setTransfers(snapshot);
+                setTransfers(current => {
+                    if (current && snapshot && !current.receiving && !current.sending &&
+                        !snapshot.receiving && !snapshot.sending &&
+                        current.code === snapshot.code && current.error === snapshot.error &&
+                        current.offer?.id === snapshot.offer?.id && current.notice?.id === snapshot.notice?.id) {
+                        return current;
+                    }
+                    return snapshot;
+                });
                 timer = setTimeout(refresh, snapshot?.receiving || snapshot?.sending ? 300 : 900);
             }
         }
@@ -242,6 +252,7 @@ function App() {
                 <ReceiveProgress receiving={transfers?.receiving ?? null} notify={notify} />
                 {view === 'history' && (
                     <TransferHistory
+                        notify={notify}
                         revision={`${sentCount}:${incomingNotice?.id ?? ''}`}
                     />
                 )}
@@ -338,7 +349,7 @@ function App() {
                                                 className="transfer-button subtle"
                                                 type="button"
                                                 disabled={selected !== null}
-                                                aria-label={`Send a file to ${peer.name}`}
+                                                aria-label={`Send to ${peer.name}`}
                                                 onClick={() =>
                                                     setSelected(peer)
                                                 }
@@ -401,7 +412,7 @@ function App() {
             )}
             {toast && (
                 <div className="toast-region" aria-label="Notifications">
-                    <Toast key={toast.id} toast={toast} dismiss={dismiss} />
+                    <Toast key={toast.id} toast={toast} dismiss={dismiss} notify={notify} />
                 </div>
             )}
         </div>
@@ -411,9 +422,11 @@ function App() {
 function Toast({
     toast,
     dismiss,
+    notify,
 }: {
     toast: Notice & { id: number };
     dismiss: (id: number) => void;
+    notify: (notice: Notice) => void;
 }) {
     const [paused, setPaused] = useState(false);
     useEffect(() => {
@@ -434,6 +447,7 @@ function Toast({
         >
             <Symbol name={toast.error ? 'error' : 'check'} />
             <p role={toast.error ? 'alert' : 'status'}>{toast.text}</p>
+            {toast.history_id && <FolderAction historyId={toast.history_id} notify={notify} />}
             <button
                 type="button"
                 onClick={() => dismiss(toast.id)}

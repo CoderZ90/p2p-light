@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { FolderOpen } from 'lucide-react';
 import { Dialog } from './dialog';
 
-type Offer = { id: string; sender: string; filename: string; size: number; sender_verified: boolean; can_remember: boolean };
-export type Notice = { text: string; error?: boolean };
+type FileInfo = { filename: string; size: number };
+type Offer = { files: FileInfo[]; id: string; sender: string; filename: string; size: number; sender_verified: boolean; can_remember: boolean };
+export type Notice = { text: string; error?: boolean; history_id?: string | null };
 type Notify = (notice: Notice) => void;
 type Progress = {
     id: string; filename: string; peer: string; size: number; bytes: number;
@@ -257,9 +260,10 @@ export function IncomingOffer({
     }
 
     if (handled) return null;
+    const multiple = offer.files.length > 1;
     return (
         <Dialog titleId="incoming-title" onDismiss={() => void decide(false)}>
-            <h2 id="incoming-title">Incoming file</h2>
+            <h2 id="incoming-title">{multiple ? 'Incoming files' : 'Incoming file'}</h2>
             <p>
                 From <strong>{offer.sender}</strong> {offer.sender_verified ? '(paired device)' : '(unverified name)'}
             </p>
@@ -272,6 +276,9 @@ export function IncomingOffer({
                     <p>{fileSize(offer.size)}</p>
                 </div>
             </div>
+            {multiple && <ul className="batch-list" aria-label="Incoming files">
+                {offer.files.map(file => <li key={file.filename}><span>{file.filename}</span><small>{fileSize(file.size)}</small></li>)}
+            </ul>}
             {offer.can_remember && (
                 <label className="pairing-choice">
                     <input type="checkbox" checked={remember} disabled={action !== null}
@@ -302,7 +309,7 @@ export function IncomingOffer({
                 >
                     {action === 'accept'
                         ? 'Choosing location…'
-                        : 'Accept and save'}
+                        : multiple ? 'Accept and choose folder' : 'Accept and save'}
                 </button>
             </div>
         </Dialog>
@@ -318,13 +325,13 @@ type Preview = {
     truncated: boolean;
 };
 
-type SendResult = 'sent' | 'canceled' | 'cancellation_unconfirmed';
+type SendResult = 'sent' | 'canceled' | 'cancellation_unconfirmed' | { partial: { sent: number; total: number } };
 type TrustStatus = { mode: 'code' | 'remembered' | 'changed'; name: string | null };
 
 export function SendTransfer({
     peer, ownCode, progress, close, onSent, notify,
 }: {
-    peer: { id: string; name: string };
+    peer: { id: string; name: string; transfer_batch?: boolean };
     ownCode: string | null;
     progress: Progress | null;
     close: () => void;
@@ -334,7 +341,14 @@ export function SendTransfer({
     const [code, setCode] = useState('');
     const [trust, setTrust] = useState<TrustStatus | null>(null);
     const [remember, setRemember] = useState(true);
-    const [preview, setPreview] = useState<Preview | null>(null);
+    const [files, setFiles] = useState<Preview[]>([]);
+    const [selectedId, setSelectedId] = useState<string>();
+    const [details, setDetails] = useState<Preview | null>(null);
+    const selected = files.find(file => file.id === selectedId) ?? files[0];
+    const preview = details?.id === selected?.id ? details : selected;
+    const sendingLabel = files.length === 1 ? files[0].filename : `${files.length} files`;
+    const staging = useRef(false);
+    const handleDrop = useRef<(dropId: string) => void>(() => undefined);
     const [choosing, setChoosing] = useState(false);
     const [attempt, setAttempt] = useState<string | null>(null);
     const [canceling, setCanceling] = useState(false);
@@ -343,6 +357,7 @@ export function SendTransfer({
     const field = useRef<HTMLInputElement>(null);
     const own = Boolean(ownCode && code === ownCode);
     const transfer = progress?.id === attempt ? progress : null;
+    const allowsBatch = peer.transfer_batch === true;
     const ready = trust?.mode === 'remembered' || (trust?.mode === 'code' && /^\d{6}$/.test(code));
     const peerName = trust?.name ?? peer.name;
 
@@ -381,25 +396,55 @@ export function SendTransfer({
         field.current?.focus();
     }
 
-    async function choose() {
+    useEffect(() => {
+        const id = selected?.id;
+        if (!id) return;
+        let active = true;
+        invoke<Preview>('file_preview', { draftId: id }).then(
+            value => { if (active) { setDetails(value); setImageError(false); } },
+            () => { if (active) setDetails(null); },
+        );
+        return () => { active = false; };
+    }, [selected?.id]);
+
+    useEffect(() => {
+        handleDrop.current = dropId => {
+            if (trust && trust.mode !== 'changed' && !attempt) void choose(dropId);
+        };
+    });
+
+    useEffect(() => {
+        if (!isTauri()) return;
+        const listener = listen<string>('airmesh-files-dropped', event => handleDrop.current(event.payload));
+        void listener.catch(console.error);
+        return () => { void listener.then(unlisten => unlisten(), () => undefined); };
+    }, []);
+
+    async function choose(dropId?: string) {
+        if (staging.current) return;
+        staging.current = true;
         setChoosing(true);
         setFailure('');
         try {
-            const file = await invoke<Preview | null>('choose_file', { peerId: peer.id });
-            if (file) {
-                setPreview(file);
-                setImageError(false);
+            const options = { peerId: peer.id, draftId: files[0]?.id ?? null };
+            const queue = dropId
+                ? await invoke<Preview[]>('stage_dropped_files', { ...options, dropId })
+                : await invoke<Preview[] | null>('choose_file', options);
+            if (queue?.length) {
+                setFiles(queue);
+                setSelectedId(queue[files.length]?.id ?? queue[0].id);
             }
         } catch (error) {
             reportError(error);
         } finally {
+            staging.current = false;
             setChoosing(false);
         }
     }
 
     async function send(event: React.FormEvent) {
         event.preventDefault();
-        if (!preview || choosing || attempt || !ready) return;
+        if (!files.length || staging.current || attempt || !ready) return;
         if (trust?.mode === 'code' && own) {
             reportError('Enter the receiving device’s code instead of your own.');
             return;
@@ -409,12 +454,16 @@ export function SendTransfer({
         setAttempt(attemptId);
         try {
             const result = await invoke<SendResult>('send_file', {
-                draftId: preview.id, attemptId,
+                draftId: files[0].id, attemptId,
                 code: trust?.mode === 'code' ? code : null,
                 remember: trust?.mode === 'code' && remember,
             });
             if (result === 'sent') {
-                notify({ text: `Sent ${preview.filename} to ${peerName}.` });
+                notify({ text: `Sent ${sendingLabel} to ${peerName}.` });
+                onSent();
+                close();
+            } else if (typeof result === 'object') {
+                notify({ text: `The receiver confirmed ${result.partial.sent} of ${result.partial.total} files.`, error: true });
                 onSent();
                 close();
             } else {
@@ -447,7 +496,7 @@ export function SendTransfer({
             <h2 id="send-title">{attempt ? 'Sending to' : 'Send to'} {peerName}</h2>
             {attempt ? (
                 <>
-                    {preview && <p className="sending-file"><strong>{preview.filename}</strong></p>}
+                    <p className="sending-file"><strong>{sendingLabel}</strong></p>
                     {transfer?.started && <ProgressMeter transfer={transfer} label="Send progress" />}
                     <p role="status">{canceling
                         ? 'Canceling…'
@@ -455,7 +504,7 @@ export function SendTransfer({
                           ? 'Contacting the receiver…'
                           : !transfer.started
                             ? 'Waiting for approval…'
-                            : transfer.bytes === transfer.size ? 'Waiting for the receiver to save…' : 'Sending file…'}</p>
+                            : transfer.bytes === transfer.size ? 'Waiting for the receiver to save…' : 'Sending…'}</p>
                     {failure && <p className="transfer-error" role="alert">{failure}</p>}
                     <div className="dialog-actions">
                         <button type="button" className="transfer-button subtle" disabled={canceling}
@@ -477,7 +526,7 @@ export function SendTransfer({
                     <div className="code-entry">
                         <div className="code-digits" aria-hidden="true">
                             {Array.from({ length: 6 }, (_, index) => (
-                                <span key={index} className={`code-digit ${code[index] ? 'filled' : ''}`}>{code[index] ?? ''}</span>
+                                <span key={index} className={`code-digit ${code[index] ? 'filled' : ''} ${index === code.length ? 'next-digit' : ''}`}>{code[index] ?? ''}</span>
                             ))}
                         </div>
                         <input ref={field} id="peer-code" value={code} onChange={event => updateCode(event.currentTarget.value)}
@@ -491,6 +540,22 @@ export function SendTransfer({
                         <span>Remember this receiver if it approves pairing</span>
                     </label>
                     </>}
+                    <div className="drop-zone">
+                        <div>
+                            <strong>{files.length ? 'Drop more files here' : 'Drop files here'}</strong>
+                            <small>{choosing ? 'Adding files…' : allowsBatch ? 'Up to 24 files per batch' : 'This device supports one file at a time'}</small>
+                        </div>
+                        <button type="button" className="transfer-button subtle"
+                            disabled={choosing || !trust || trust.mode === 'changed'} onClick={() => void choose()}>{allowsBatch ? 'Choose files' : 'Choose file'}</button>
+                    </div>
+                    {files.length > 1 && <ul className="batch-list" aria-label="Files to send">
+                        {files.map(file => <li key={file.id}>
+                            <button type="button" aria-pressed={file.id === selected?.id}
+                                onClick={() => setSelectedId(file.id)}>
+                                <span>{file.filename}</span><small>{fileSize(file.size)}</small>
+                            </button>
+                        </li>)}
+                    </ul>}
                     {preview && (
                         <div className="file-preview" aria-label="File preview">
                             <div className="preview-heading">
@@ -504,9 +569,13 @@ export function SendTransfer({
                     {failure && <p className="transfer-error" role="alert">{failure}</p>}
                     <div className="dialog-actions">
                         <button type="button" className="transfer-button subtle" disabled={choosing} onClick={close}>Cancel</button>
-                        <button type="button" className={`transfer-button ${preview ? 'subtle' : ''}`}
-                            disabled={choosing || !trust || trust.mode === 'changed'} onClick={() => void choose()}>{preview ? 'Change file' : 'Choose file'}</button>
-                        {preview && <button className="transfer-button" disabled={choosing || !ready} type="submit">Send file</button>}
+                        {files.length > 0 && <>
+                            <button type="button" className="transfer-button subtle" disabled={choosing}
+                                onClick={() => { setFiles([]); setSelectedId(undefined); setDetails(null); }}>Clear files</button>
+                            <button className="transfer-button" disabled={choosing || !ready || own} type="submit">
+                                {files.length > 1 ? `Send ${files.length} files` : 'Send file'}
+                            </button>
+                        </>}
                     </div>
                 </form>
             )}
@@ -521,10 +590,21 @@ type Entry = {
     to: string;
     direction: 'sent' | 'received';
     timestamp: number;
+    saved_directory?: string;
 };
 type History = { entries: Entry[]; error: string | null };
 
-export function TransferHistory({ revision }: { revision: string }) {
+export function FolderAction({ historyId, notify }: { historyId: string; notify: Notify }) {
+    return (
+        <button className="folder-action" type="button" title="Open saved folder" aria-label="Open saved folder"
+            onClick={() => void invoke('open_saved_folder', { historyId })
+                .catch(error => notify({ text: String(error), error: true }))}>
+            <FolderOpen size={20} aria-hidden="true" />
+        </button>
+    );
+}
+
+export function TransferHistory({ revision, notify }: { revision: string; notify: Notify }) {
     const [history, setHistory] = useState<History | null>(null);
     useEffect(() => {
         let active = true;
@@ -601,6 +681,7 @@ export function TransferHistory({ revision }: { revision: string }) {
                                 </time>
                                 <span>{fileSize(entry.size)}</span>
                             </div>
+                            {entry.saved_directory && <FolderAction historyId={entry.id} notify={notify} />}
                         </li>
                     ))}
                 </ul>
