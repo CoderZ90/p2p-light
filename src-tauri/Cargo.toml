@@ -1,0 +1,22 @@
+[package]
+name = "airmesh"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-updater = "2"
+tokio = { version = "1", features = ["net", "time", "macros", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = "0.6"
+if-addrs = "0.15"
+uuid = { version = "1", features = ["v4", "serde"] }
+tempfile = "3"
+

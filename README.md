@@ -1,0 +1,49 @@
+# AirMesh
+
+AirMesh discovers other AirMesh desktops on a local network. Launch the app on two machines on the same LAN and leave both open. Within a few seconds, each should list the other's name, platform and source IP address. Internet access is only needed to obtain build dependencies on a fresh machine. The packaged application embeds its interface and uses the system webview.
+
+## Run from source
+
+Use a current Node.js LTS and stable Rust. Windows builds use the MSVC toolchain and WebView2. Linux builds require the distribution's Tauri development libraries, including WebKitGTK. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+
+```sh
+npm ci
+npm run tauri -- dev
+```
+
+To build a release executable on the target OS, run `npm run tauri -- build --no-bundle`. The executable is in `src-tauri/target/release/`. Running Vite alone previews the interface and displays a desktop-runtime message.
+
+## How discovery works
+
+| Component | Responsibility |
+| --- | --- |
+| `src-tauri/src/identity.rs` | Creates a UUIDv4 on first launch in Tauri's per-user app-data directory. Atomic publication handles concurrent launches. A damaged identity file produces a visible error and remains available for recovery. |
+| `discovery/protocol.rs` | Encodes and validates the versioned JSON beacon. Rejects malformed, oversized, incompatible and self-originated announcements. |
+| `discovery/mod.rs` | Owns one UDP socket in a Tokio task, schedules heartbeats, receives datagrams and retries failed sockets after four seconds. |
+| `discovery/registry.rs` | Tracks up to 256 peers by UUID, with the observed source IP and a local monotonic timestamp. Repeated announcements update the same row even when its IP changes. |
+| Tauri and React | A read-only IPC command returns a consistent snapshot. The interface requests one every two seconds, after the previous request finishes. Packet handling stays independent of rendering. |
+
+### Network decisions
+
+Each instance sends a beacon immediately and every four seconds on UDP port `47731`. It joins IPv4 multicast group `239.255.77.31` on each eligible IPv4 adapter and also sends to each local subnet's broadcast address. The broadcast gives the same beacon a second path on networks that filter multicast. Both paths use a one-hop TTL and the registry combines announcements from the same device ID. A beacon carries the protocol name, version, device ID, display name and platform. The maximum accepted payload is 512 bytes.
+
+The receiver derives a peer's address from the UDP datagram. Expiry uses time since local receipt, so machines can disagree about wall-clock time. A peer expires after 16 seconds without a heartbeat, on the next four-second sweep. The UI reflects the change on its next poll. This tolerates transient packet loss and handles abrupt shutdown without a goodbye message.
+
+A socket failure clears the stale registry and starts a fresh session. AirMesh checks adapter addresses on each heartbeat and keeps working if at least one announcement path succeeds. **Listening** means the socket is ready and the OS accepted an outgoing announcement. It does not confirm that another device received it. Wi-Fi client isolation and host firewall policy can block both paths.
+
+### Trust and future transfers
+
+Discovery announcements are visible on the LAN. The stable UUID and computer name are advertised in cleartext. Other participants can copy an ID or claim a name. The registry provides candidate addresses only. A later messaging or transfer phase should establish a mutually authenticated encrypted session and bind a verified key to the paired device before accepting data. Introduce Axum with that phase. Phase 1 exposes no HTTP listener, file picker or transfer endpoint.
+
+## Verification
+
+```sh
+npm run build
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+cargo test --locked --manifest-path src-tauri/Cargo.toml -- --ignored
+```
+
+The default tests cover concurrent first launch, identity corruption, wire validation, registry capacity, address changes, heartbeat refresh and expiry. The opt-in LAN tests verify that two discovery instances find one another, that peers expire after shutdown, and that the UDP listener receives a subnet broadcast without joining a multicast group.
+
+For a cross-machine check, use one Windows machine and one Linux machine on a multicast-capable LAN. Confirm both names appear, close one app, and allow up to 22 seconds for its row to disappear. Reopen it and expand **Device ID** to check persistence.
+

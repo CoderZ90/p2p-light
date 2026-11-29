@@ -1,0 +1,6 @@
+node_modules/
+.hallmark/shots/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
