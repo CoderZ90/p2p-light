@@ -1,10 +1,18 @@
 # AirMesh
 
-AirMesh discovers other AirMesh desktops on a local network. Launch the app on two machines on the same LAN and leave both open. Within a few seconds, each should list the other's name, platform and source IP address. Internet access is only needed to obtain build dependencies on a fresh machine. The packaged application embeds its interface and uses the system webview.
+AirMesh discovers other AirMesh desktops and sends files over the local network. Launch the app on two machines on the same LAN and leave both open. Within a few seconds, each should list the other's name, platform and source IP address. The packaged application embeds its interface and uses the system webview. Discovery and transfers work offline.
+
+## Send a file
+
+1. On the receiving PC, open **Receive code** and share the code with the sender through a trusted channel or in person.
+2. On the sending PC, select **Send** beside the receiving device, paste its code, and choose a file.
+3. On the receiving PC, review the request and choose a save location or decline it. AirMesh saves to a new filename. If the destination already exists, choose a different name.
+
+Both copies need Phase 2 to transfer files. Earlier versions can still appear as **Discovery only**. The receive code changes each time the receiving app starts.
 
 ## Run from source
 
-Use a current Node.js LTS and stable Rust. Windows builds use the MSVC toolchain and WebView2. Linux builds require the distribution's Tauri development libraries, including WebKitGTK. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+Use a current Node.js LTS and stable Rust. Windows builds use the MSVC toolchain and WebView2. Linux builds require the distribution's Tauri development libraries, including WebKitGTK, and an XDG desktop portal for file dialogs. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ```sh
 npm ci
@@ -51,9 +59,13 @@ The receiver derives a peer's address from the UDP datagram. Expiry uses time si
 
 A socket failure clears the stale registry and starts a fresh session. AirMesh checks adapter addresses on each heartbeat and keeps working if at least one announcement path succeeds. **Listening** means the socket is ready and the OS accepted an outgoing announcement. It does not confirm that another device received it. Wi-Fi client isolation and host firewall policy can block both paths.
 
-### Trust and future transfers
+## Transfer protocol
 
-Discovery announcements are visible on the LAN. The stable UUID and computer name are advertised in cleartext. Other participants can copy an ID or claim a name. The registry provides candidate addresses only. A later messaging or transfer phase should establish a mutually authenticated encrypted session and bind a verified key to the paired device before accepting data. Introduce Axum with that phase. Phase 1 exposes no HTTP listener, file picker or transfer endpoint.
+Discovery announcements are visible on the LAN. The stable UUID and computer name are advertised in cleartext. Other participants can copy an ID or claim a name. Phase 2 adds an optional TCP port to the beacon. Each instance runs its own Axum HTTPS listener and selects an available port at launch.
+
+The receiver generates an ephemeral TLS certificate. Its receive code is the first 128 bits of the certificate's SHA-256 fingerprint. The sender checks this fingerprint in the TLS handshake before sending file metadata. This authenticates the receiving session when the code comes through a trusted channel. An incoming sender name is self-reported and shown as unverified.
+
+An offer carries a filename and byte count. Receiver approval issues a single-use upload ticket. The client streams the file over HTTPS in bounded chunks. The receiver streams into a temporary file in the selected directory, checks the exact byte count, and publishes it without overwriting an existing file. Incomplete or rejected uploads leave no finished file. Each instance handles one incoming and one outgoing transfer at a time.
 
 ## Verification
 
@@ -63,7 +75,7 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 cargo test --locked --manifest-path src-tauri/Cargo.toml -- --ignored
 ```
 
-The default tests cover concurrent first launch, identity corruption, wire validation, registry capacity, address changes, heartbeat refresh and expiry. The opt-in LAN tests verify that two discovery instances find one another, that peers expire after shutdown, and that the UDP listener receives a subnet broadcast without joining a multicast group.
+The default tests cover concurrent first launch, identity corruption, discovery wire validation, registry capacity, address changes, heartbeat refresh, expiry, and filename validation. The opt-in network tests also cover multicast and broadcast discovery, certificate pinning, receiver consent, overwrite protection, and a streamed upload with byte-for-byte verification.
 
 For a cross-machine check, use one Windows machine and one Linux machine on a multicast-capable LAN. Confirm both names appear, close one app, and allow up to 22 seconds for its row to disappear. Reopen it and expand **Device ID** to check persistence.
 
