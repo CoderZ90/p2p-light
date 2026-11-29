@@ -1,44 +1,44 @@
 name: Release AirMesh for Windows
 
 on:
-  push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Windows release version, such as 0.1.1
-        required: true
-        type: string
+    push:
+        tags:
+            - 'v*'
+    workflow_dispatch:
+        inputs:
+            version:
+                description: Windows release version, such as 0.1.1
+                required: true
+                type: string
 
 permissions:
-  contents: write
+    contents: write
 
 concurrency:
-  group: airmesh-windows-release
-  cancel-in-progress: false
+    group: airmesh-windows-release
+    cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - name: Build and publish signed installer
-        shell: pwsh
-        env:
-          RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
-          UPDATE_REPOSITORY: ${{ github.repository }}
-          AIRMESH_UPDATER_PUBLIC_KEY: ${{ vars.AIRMESH_UPDATER_PUBLIC_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if (!$env:UPDATE_REPOSITORY -or !$env:TAURI_SIGNING_PRIVATE_KEY -or !$env:AIRMESH_UPDATER_PUBLIC_KEY -or !$env:GH_TOKEN) {
-            throw 'Configure the AirMesh release variables and secrets before publishing.'
-          }
-          ./scripts/release.ps1 -Version ($env:RELEASE_VERSION -replace '^v', '') -Repository $env:UPDATE_REPOSITORY -Publish
+    release:
+        runs-on: windows-latest
+        steps:
+            - uses: actions/checkout@v5
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: 24
+                  cache: npm
+            - run: npm ci
+            - name: Build and publish signed installer
+              shell: pwsh
+              env:
+                  RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
+                  UPDATE_REPOSITORY: ${{ github.repository }}
+                  AIRMESH_UPDATER_PUBLIC_KEY: ${{ vars.AIRMESH_UPDATER_PUBLIC_KEY }}
+                  TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+                  TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  if (!$env:UPDATE_REPOSITORY -or !$env:TAURI_SIGNING_PRIVATE_KEY -or !$env:AIRMESH_UPDATER_PUBLIC_KEY -or !$env:GH_TOKEN) {
+                    throw 'Configure the AirMesh release variables and secrets before publishing.'
+                  }
+                  ./scripts/release.ps1 -Version ($env:RELEASE_VERSION -replace '^v', '') -Repository $env:UPDATE_REPOSITORY -Publish

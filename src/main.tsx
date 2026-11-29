@@ -159,7 +159,13 @@ function App() {
         <div className="shell">
             <header className="toolbar">
                 <div className="brand">
-                    <img src={appIcon} width={39} height={39} alt="" className="shrink-0" />
+                    <img
+                        src={appIcon}
+                        width={39}
+                        height={39}
+                        alt=""
+                        className="shrink-0"
+                    />
                     AirMesh
                 </div>
                 <div className="appearance">
