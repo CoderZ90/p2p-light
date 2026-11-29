@@ -4,11 +4,11 @@ AirMesh discovers other AirMesh desktops and sends files over the local network.
 
 ## Send a file
 
-1. On the receiving PC, open **Receive code** and share the code with the sender through a trusted channel or in person.
-2. On the sending PC, select **Send** beside the receiving device, paste its code, and choose a file.
+1. On the receiving PC, open **Device ID** and share the six-digit code with the sender through a trusted channel or in person.
+2. On the sending PC, select **Send** beside the receiving device, enter its code, and choose a file. Review its name, size, and inline preview when available. Select **Send file** to make the request.
 3. On the receiving PC, review the request and choose a save location or decline it. AirMesh saves to a new filename. If the destination already exists, choose a different name.
 
-Both copies need Phase 2 to transfer files. Earlier versions can still appear as **Discovery only**. The receive code changes each time the receiving app starts.
+Both copies need the six-digit-code build to transfer files. Earlier versions can still appear as **Discovery only**. A device code expires ten minutes after generation. Open **Device ID** to get a new one. **History** shows the last 200 completed transfers on this device, including both device names and the filename. AirMesh stores this history locally.
 
 ## Run from source
 
@@ -63,7 +63,7 @@ A socket failure clears the stale registry and starts a fresh session. AirMesh c
 
 Discovery announcements are visible on the LAN. The stable UUID and computer name are advertised in cleartext. Other participants can copy an ID or claim a name. Phase 2 adds an optional TCP port to the beacon. Each instance runs its own Axum HTTPS listener and selects an available port at launch.
 
-The receiver generates an ephemeral TLS certificate. Its receive code is the first 128 bits of the certificate's SHA-256 fingerprint. The sender checks this fingerprint in the TLS handshake before sending file metadata. This authenticates the receiving session when the code comes through a trusted channel. An incoming sender name is self-reported and shown as unverified.
+The receiver generates an ephemeral TLS certificate and advertises its fingerprint with the transfer port. The sender pins the certificate in the TLS handshake. Before transferring file metadata, both sides prove they know the short device code using a SPAKE2 exchange tied to that certificate fingerprint. The receiver rate-limits pairing attempts. An incoming sender name is self-reported and shown as unverified.
 
 An offer carries a filename and byte count. Receiver approval issues a single-use upload ticket. The client streams the file over HTTPS in bounded chunks. The receiver streams into a temporary file in the selected directory, checks the exact byte count, and publishes it without overwriting an existing file. Incomplete or rejected uploads leave no finished file. Each instance handles one incoming and one outgoing transfer at a time.
 

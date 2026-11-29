@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { IncomingTransfer, ReceiveCode, SendTransfer, type TransferSnapshot } from './transfers';
+import { DeviceCode, IncomingTransfer, SendTransfer, TransferHistory, type Notice, type TransferSnapshot } from './transfers';
 import './style.css';
 
-type Device = { id: string; name: string; platform: string; transfer_port?: number };
+type Device = { id: string; name: string; platform: string; transfer_port?: number; transfer_fingerprint?: string };
 type Snapshot = {
     local: Device | null;
     active: boolean;
@@ -54,7 +54,8 @@ function useAirMesh() {
             clearTimeout(timer);
         };
     }, []);
-    return { data, transfers, problem: problem || data?.error || '' };
+    const rememberCode = (code: string) => setTransfers(current => current && { ...current, code });
+    return { data, transfers, rememberCode, problem: problem || data?.error || '' };
 }
 
 function Symbol({ name, className = "" }: { name: string; className?: string }) {
@@ -62,9 +63,13 @@ function Symbol({ name, className = "" }: { name: string; className?: string }) 
 }
 
 function App() {
-  const { data, transfers, problem } = useAirMesh()
+  const { data, transfers, rememberCode, problem } = useAirMesh()
   const [selected, setSelected] = useState<Device | null>(null)
-  const [sendResult, setSendResult] = useState<{ text: string; error: boolean } | null>(null)
+  const [view, setView] = useState<"devices" | "history">("devices")
+  const [sentCount, setSentCount] = useState(0)
+  const [toast, setToast] = useState<(Notice & { id: number }) | null>(null)
+  const lastNotice = useRef<string | null>(null)
+  const toastId = useRef(0)
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     try { return localStorage.getItem("airmesh-theme") === "light" ? "light" : "dark" }
     catch { return "dark" }
@@ -77,6 +82,21 @@ function App() {
       // Native window theming is optional on the desktop platform.
     })
   }, [theme])
+
+  const notify = useCallback((notice: Notice) => {
+    const id = ++toastId.current
+    setToast({ ...notice, id })
+  }, [])
+  const dismiss = useCallback((id: number) => {
+    setToast(current => current?.id === id ? null : current)
+  }, [])
+  const incomingNotice = transfers?.notice
+  useEffect(() => {
+    if (incomingNotice && incomingNotice.id !== lastNotice.current) {
+      lastNotice.current = incomingNotice.id
+      notify(incomingNotice)
+    }
+  }, [incomingNotice, notify])
 
   const active = Boolean(data?.active && !problem)
   const peers = data?.peers ?? []
@@ -98,11 +118,18 @@ function App() {
 
       <main>
         <div className="heading">
-          <h1>Device discovery</h1>
-          <p>Find devices and share files on your local network.</p>
+          <h1>{view === "devices" ? "Device discovery" : "Transfer history"}</h1>
+          {view === "devices" && <p>Find devices and share files on your local network.</p>}
         </div>
 
-        <div className="workspace">
+        <nav className="view-switch" aria-label="AirMesh views">
+          <button type="button" aria-current={view === "devices" ? "page" : undefined} onClick={() => setView("devices")}>
+            Devices{view === "history" && transfers?.offer && <span className="count" aria-label="Incoming file request">1</span>}
+          </button>
+          <button type="button" aria-current={view === "history" ? "page" : undefined} onClick={() => setView("history")}>History</button>
+        </nav>
+        {view === "history" && <TransferHistory revision={`${sentCount}:${incomingNotice?.id ?? ""}`} />}
+        <div className="workspace" hidden={view !== "devices"}>
           <section className="identity" aria-labelledby="local-title">
             <h2 id="local-title">This device</h2>
             <div className="device-emblem"><Symbol name="desktop_windows" /></div>
@@ -111,13 +138,7 @@ function App() {
               {local && <p className="platform">{local.platform}</p>}
             </div>
             <div className="identity-actions">
-              {transfers?.code && <ReceiveCode code={transfers.code} />}
-              {local && (
-                <details className="device-id">
-                  <summary><Symbol name="code" />Device ID<Symbol name="expand_more" className="chevron" /></summary>
-                  <code>{local.id}</code>
-                </details>
-              )}
+              {local?.transfer_port && <DeviceCode code={transfers?.code ?? null} setCode={rememberCode} notify={notify} />}
             </div>
             {transfers?.error && <p className="transfer-error" role="status">{transfers.error}</p>}
           </section>
@@ -130,9 +151,9 @@ function App() {
               </span>
             </div>
             <span className="sr-only" role="status" aria-atomic="true">{active ? `${peers.length} nearby devices` : ""}</span>
-            <IncomingTransfer snapshot={transfers} />
-            {selected && <SendTransfer key={selected.id} peer={selected} close={() => setSelected(null)} setResult={setSendResult} />}
-            {sendResult && <p className={`transfer-notice ${sendResult.error ? "transfer-error" : ""}`} role={sendResult.error ? "alert" : "status"}>{sendResult.text}</p>}
+            <IncomingTransfer snapshot={transfers} notify={notify} />
+            {selected && <SendTransfer key={selected.id} peer={selected} ownCode={transfers?.code ?? null}
+              close={() => setSelected(null)} onSent={() => setSentCount(count => count + 1)} notify={notify} />}
 
             {active && peers.length > 0 ? (
               <ul className="peer-list" aria-label="Discovered devices">
@@ -144,10 +165,10 @@ function App() {
                       <span className="platform">{peer.platform}</span>
                       <code className="address">{peer.address}</code>
                     </div>
-                    {peer.transfer_port ? (
+                    {peer.transfer_port && peer.transfer_fingerprint ? (
                       <button className="transfer-button subtle" type="button" disabled={selected !== null}
                         aria-label={`Send a file to ${peer.name}`}
-                        onClick={() => { setSendResult(null); setSelected(peer) }}>Send</button>
+                        onClick={() => setSelected(peer)}>Send</button>
                     ) : <span className="transfer-size">Discovery only</span>}
                   </li>
                 ))}
@@ -162,6 +183,27 @@ function App() {
           </section>
         </div>
       </main>
+      {toast && <div className="toast-region" aria-label="Notifications">
+        <Toast key={toast.id} toast={toast} dismiss={dismiss} />
+      </div>}
+    </div>
+  )
+}
+
+function Toast({ toast, dismiss }: { toast: Notice & { id: number }; dismiss: (id: number) => void }) {
+  const [paused, setPaused] = useState(false)
+  useEffect(() => {
+    if (paused) return
+    const timer = setTimeout(() => dismiss(toast.id), toast.error ? 9500 : 5500)
+    return () => clearTimeout(timer)
+  }, [dismiss, paused, toast.id, toast.error])
+  return (
+    <div className={`toast ${toast.error ? "toast-error" : ""}`}
+      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
+      <Symbol name={toast.error ? "error" : "check"} />
+      <p role={toast.error ? "alert" : "status"}>{toast.text}</p>
+      <button type="button" onClick={() => dismiss(toast.id)} aria-label="Dismiss notification">Dismiss</button>
     </div>
   )
 }
