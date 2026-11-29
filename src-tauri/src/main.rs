@@ -106,9 +106,10 @@ async fn decide_transfer(
     state: tauri::State<'_, Transfers>,
     offer_id: Uuid,
     accept: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if !accept {
-        return state.decide(offer_id, None);
+        state.decide(offer_id, None)?;
+        return Ok(true);
     }
     let offer = state
         .pending(offer_id)
@@ -119,8 +120,9 @@ async fn decide_transfer(
         .set_file_name(&offer.filename);
     if let Some(file) = dialog.save_file().await {
         state.decide(offer_id, Some(file.path().to_owned()))?;
+        return Ok(true);
     }
-    Ok(())
+    Ok(false)
 }
 
 fn main() {
