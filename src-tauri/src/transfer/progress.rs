@@ -1,0 +1,79 @@
+use serde::Serialize;
+use std::time::{Duration, Instant};
+use uuid::Uuid;
+
+#[derive(Default)]
+pub(super) struct Meter {
+    started: Option<Instant>,
+    last_chunk: Option<Instant>,
+    bytes: u64,
+}
+
+#[derive(Serialize)]
+pub(super) struct Progress {
+    id: Uuid,
+    filename: String,
+    peer: String,
+    size: u64,
+    bytes: u64,
+    bytes_per_second: Option<u64>,
+    remaining_seconds: Option<u64>,
+    started: bool,
+}
+
+impl Meter {
+    pub fn start(&mut self) {
+        self.started = Some(Instant::now());
+    }
+
+    pub fn add_bytes(&mut self, length: usize) {
+        self.bytes += length as u64;
+        self.last_chunk = Some(Instant::now());
+    }
+
+    pub fn snapshot(
+        &self,
+        id: Uuid,
+        filename: &str,
+        peer: &str,
+        size: u64,
+        now: Instant,
+    ) -> Progress {
+        let speed = self.started.zip(self.last_chunk).and_then(|(start, last)| {
+            let elapsed = now.duration_since(start).as_secs_f64();
+            (elapsed >= 0.1 && now.duration_since(last) < Duration::from_secs(2))
+                .then(|| ((self.bytes as f64 / elapsed).round() as u64).max(1))
+        });
+        Progress {
+            id,
+            filename: filename.into(),
+            peer: peer.into(),
+            size,
+            bytes: self.bytes,
+            bytes_per_second: speed,
+            remaining_seconds: speed.map(|rate| size.saturating_sub(self.bytes).div_ceil(rate)),
+            started: self.started.is_some(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn estimates_remaining_time_and_omits_stalled_speed() {
+        let now = Instant::now();
+        let mut meter = Meter {
+            started: Some(now - Duration::from_secs(2)),
+            last_chunk: Some(now),
+            bytes: 2_000,
+        };
+        let snapshot = meter.snapshot(Uuid::nil(), "file", "peer", 5_000, now);
+        assert_eq!(snapshot.bytes_per_second, Some(1_000));
+        assert_eq!(snapshot.remaining_seconds, Some(3));
+        meter.last_chunk = Some(now - Duration::from_secs(3));
+        let snapshot = meter.snapshot(Uuid::nil(), "file", "peer", 5_000, now);
+        assert_eq!(snapshot.remaining_seconds, None);
+    }
+}

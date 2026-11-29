@@ -1,10 +1,12 @@
 mod draft;
 mod history;
 mod pair;
+mod progress;
 mod tls;
 mod wire;
 
 use axum_server::tls_rustls::RustlsConfig;
+use progress::{Meter, Progress};
 use serde::Serialize;
 use std::{
     net::TcpListener,
@@ -13,6 +15,7 @@ use std::{
     time::Instant,
 };
 use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 #[derive(Clone, Default)]
@@ -26,6 +29,10 @@ struct State {
     history: history::History,
     error: Option<String>,
     incoming: Option<Incoming>,
+    sending: Option<Arc<SendStatus>>,
+    last_received: Option<Uuid>,
+    last_canceled: Option<Uuid>,
+    last_canceled_ticket: Option<Uuid>,
     notice: Option<Notice>,
 }
 
@@ -43,6 +50,34 @@ impl State {
             ));
         }
     }
+
+    fn cancel_incoming(&mut self, id: Uuid) -> bool {
+        let Some(incoming) = &self.incoming else {
+            return false;
+        };
+        let offer = match incoming {
+            Incoming::Ready { offer, .. }
+            | Incoming::Pending { offer, .. }
+            | Incoming::Writing { offer, .. } => offer,
+        };
+        if offer.id != id {
+            return false;
+        }
+        self.last_canceled = Some(id);
+        if let Incoming::Writing { cancel, .. } = incoming {
+            cancel.cancel();
+        } else {
+            if let Incoming::Ready { ticket, .. } = incoming {
+                self.last_canceled_ticket = Some(*ticket);
+            }
+            self.notice = Some(Notice::new(
+                format!("Canceled receiving {}.", offer.filename),
+                false,
+            ));
+            self.incoming = None;
+        }
+        true
+    }
 }
 
 enum Incoming {
@@ -58,8 +93,37 @@ enum Incoming {
     },
     Writing {
         offer: Offer,
-        received: u64,
+        meter: Meter,
+        cancel: CancellationToken,
     },
+}
+
+struct SendStatus {
+    id: Uuid,
+    peer: String,
+    filename: String,
+    size: u64,
+    meter: Arc<Mutex<Meter>>,
+    cancel: CancellationToken,
+}
+
+pub struct SendJob {
+    service: Transfers,
+    status: Arc<SendStatus>,
+}
+
+impl Drop for SendJob {
+    fn drop(&mut self) {
+        self.service.0.lock().unwrap().sending = None;
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SendResult {
+    Sent,
+    Canceled,
+    CancellationUnconfirmed,
 }
 
 #[derive(Clone, Serialize)]
@@ -75,7 +139,8 @@ pub struct TransferSnapshot {
     code: Option<String>,
     error: Option<String>,
     offer: Option<Offer>,
-    receiving: Option<(Offer, u64)>,
+    receiving: Option<Progress>,
+    sending: Option<Progress>,
     notice: Option<Notice>,
 }
 
@@ -137,6 +202,7 @@ impl Transfers {
     pub fn snapshot(&self) -> TransferSnapshot {
         let mut state = self.0.lock().unwrap();
         state.expire_offer();
+        let now = Instant::now();
         TransferSnapshot {
             code: state
                 .fingerprint
@@ -149,12 +215,58 @@ impl Transfers {
                 _ => None,
             },
             receiving: match &state.incoming {
-                Some(Incoming::Ready { offer, .. }) => Some((offer.clone(), 0)),
-                Some(Incoming::Writing { offer, received }) => Some((offer.clone(), *received)),
+                Some(Incoming::Ready { offer, .. }) => Some(Meter::default().snapshot(
+                    offer.id,
+                    &offer.filename,
+                    &offer.sender,
+                    offer.size,
+                    now,
+                )),
+                Some(Incoming::Writing { offer, meter, .. }) => {
+                    Some(meter.snapshot(offer.id, &offer.filename, &offer.sender, offer.size, now))
+                }
                 _ => None,
             },
+            sending: state.sending.as_ref().map(|transfer| {
+                transfer.meter.lock().unwrap().snapshot(
+                    transfer.id,
+                    &transfer.filename,
+                    &transfer.peer,
+                    transfer.size,
+                    now,
+                )
+            }),
             notice: state.notice.clone(),
         }
+    }
+
+    pub fn begin_send(&self, id: Uuid, draft: &Draft, peer: String) -> SendJob {
+        let status = Arc::new(SendStatus {
+            id,
+            peer,
+            filename: draft.preview.filename.clone(),
+            size: draft.preview.size,
+            meter: Arc::new(Mutex::new(Meter::default())),
+            cancel: CancellationToken::new(),
+        });
+        self.0.lock().unwrap().sending = Some(status.clone());
+        SendJob {
+            service: self.clone(),
+            status,
+        }
+    }
+
+    pub fn cancel_send(&self, id: Uuid) -> bool {
+        let state = self.0.lock().unwrap();
+        let Some(transfer) = state.sending.as_ref().filter(|transfer| transfer.id == id) else {
+            return false;
+        };
+        transfer.cancel.cancel();
+        true
+    }
+
+    pub fn cancel_receive(&self, id: Uuid) -> bool {
+        self.0.lock().unwrap().cancel_incoming(id)
     }
 
     pub fn share_code(&self) -> Result<String, String> {

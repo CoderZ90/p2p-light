@@ -29,6 +29,12 @@ struct Challenge {
 }
 
 impl Pairing {
+    pub fn discard(&mut self, id: Uuid) -> bool {
+        let before = self.challenges.len();
+        self.challenges.retain(|challenge| challenge.id != id);
+        before != self.challenges.len()
+    }
+
     pub fn active_code(&self) -> Option<&str> {
         let (code, deadline) = self.code.as_ref()?;
         (*deadline > Instant::now()).then_some(code)

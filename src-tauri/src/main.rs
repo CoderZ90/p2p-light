@@ -8,7 +8,7 @@ use discovery::{
     Shared, Snapshot,
 };
 use tauri::Manager;
-use transfer::{Draft, HistorySnapshot, Preview, TransferSnapshot, Transfers};
+use transfer::{Draft, HistorySnapshot, Preview, SendResult, TransferSnapshot, Transfers};
 use uuid::Uuid;
 
 #[derive(Default)]
@@ -73,8 +73,9 @@ async fn send_file(
     outgoing: tauri::State<'_, Outgoing>,
     transfers: tauri::State<'_, Transfers>,
     draft_id: Uuid,
+    attempt_id: Uuid,
     code: String,
-) -> Result<(), String> {
+) -> Result<SendResult, String> {
     transfers.check_send_code(&code)?;
     let mut slot = outgoing
         .0
@@ -89,15 +90,28 @@ async fn send_file(
         .await
         .transfer_destination(draft.peer_id)
         .ok_or("This device is offline or does not support this version of file transfers.")?;
-    transfer::send(&destination, &code, sender.clone(), draft).await?;
-    transfers.record_sent(
-        draft.preview.filename.clone(),
-        draft.preview.size,
-        sender,
-        destination.name,
-    );
-    *slot = None;
-    Ok(())
+    let job = transfers.begin_send(attempt_id, draft, destination.name.clone());
+    let result = transfer::send(&destination, &code, sender.clone(), draft, &job).await?;
+    if result == SendResult::Sent {
+        transfers.record_sent(
+            draft.preview.filename.clone(),
+            draft.preview.size,
+            sender,
+            destination.name,
+        );
+        *slot = None;
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+fn cancel_send(state: tauri::State<'_, Transfers>, id: Uuid) -> bool {
+    state.cancel_send(id)
+}
+
+#[tauri::command]
+fn cancel_receive(state: tauri::State<'_, Transfers>, id: Uuid) -> bool {
+    state.cancel_receive(id)
 }
 
 #[tauri::command]
@@ -185,6 +199,8 @@ fn main() {
             transfer_history,
             choose_file,
             send_file,
+            cancel_send,
+            cancel_receive,
             decide_transfer
         ])
         .run(tauri::generate_context!())

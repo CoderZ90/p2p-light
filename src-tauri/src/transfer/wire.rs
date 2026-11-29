@@ -1,10 +1,12 @@
-use super::{history, pair, tls, Draft, Incoming, Notice, Offer, Transfers};
+use super::{
+    history, pair, tls, Draft, Incoming, Meter, Notice, Offer, SendJob, SendResult, Transfers,
+};
 use crate::discovery::TransferPeer;
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, Path, State},
     http::StatusCode,
-    routing::{post, put},
+    routing::{delete, post, put},
     Json, Router,
 };
 use futures_util::StreamExt;
@@ -18,6 +20,7 @@ use tokio::{
     time::timeout,
 };
 use tokio_util::io::ReaderStream;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 const OFFER_TIMEOUT: Duration = Duration::from_secs(90);
@@ -60,6 +63,10 @@ pub(super) fn router(service: Transfers) -> Router {
     Router::new()
         .route("/v2/pair", post(pair::pair))
         .route("/v2/offer", post(offer))
+        .route(
+            "/v2/offer/{challenge}",
+            delete(cancel_offer).get(offer_outcome),
+        )
         .route("/v2/upload/{ticket}", put(upload))
         .layer(DefaultBodyLimit::max(2048))
         .with_state(service)
@@ -89,7 +96,8 @@ async fn offer(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let id = Uuid::new_v4();
+    // The pairing challenge is a private, unguessable handle shared over TLS.
+    let id = challenge;
     let (decision, answer) = oneshot::channel();
     {
         let mut state = service.0.lock().unwrap();
@@ -120,21 +128,51 @@ async fn offer(
     }
 }
 
+async fn cancel_offer(State(service): State<Transfers>, Path(id): Path<Uuid>) -> StatusCode {
+    let mut state = service.0.lock().unwrap();
+    if state.last_received == Some(id) {
+        StatusCode::CONFLICT
+    } else if state.last_canceled == Some(id)
+        || state.pairing.discard(id)
+        || state.cancel_incoming(id)
+    {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
+async fn offer_outcome(State(service): State<Transfers>, Path(id): Path<Uuid>) -> StatusCode {
+    let state = service.0.lock().unwrap();
+    if state.last_received == Some(id) {
+        StatusCode::CREATED
+    } else if state.last_canceled == Some(id) {
+        StatusCode::GONE
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
 struct ReceiveJob {
     service: Transfers,
+    cancel: CancellationToken,
+    filename: String,
     notice: String,
-    entry: Option<history::Entry>,
+    committed: bool,
 }
 
 impl Drop for ReceiveJob {
     fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
         let mut state = self.service.0.lock().unwrap();
         state.incoming = None;
-        let error = self.entry.is_none();
-        if let Some(entry) = self.entry.take() {
-            state.history.record(entry);
-        }
-        state.notice = Some(Notice::new(std::mem::take(&mut self.notice), error));
+        state.notice = Some(if self.cancel.is_cancelled() {
+            Notice::new(format!("Canceled receiving {}.", self.filename), false)
+        } else {
+            Notice::new(std::mem::take(&mut self.notice), true)
+        });
     }
 }
 
@@ -143,8 +181,12 @@ async fn upload(
     Path(ticket): Path<Uuid>,
     body: Body,
 ) -> Result<StatusCode, StatusCode> {
+    let cancel = CancellationToken::new();
     let (offer, destination) = {
         let mut state = service.0.lock().unwrap();
+        if state.last_canceled_ticket == Some(ticket) {
+            return Err(StatusCode::GONE);
+        }
         if !matches!(&state.incoming, Some(Incoming::Ready { ticket: expected, deadline, .. })
             if *expected == ticket && *deadline > Instant::now())
         {
@@ -156,16 +198,21 @@ async fn upload(
         else {
             unreachable!();
         };
+        let mut meter = Meter::default();
+        meter.start();
         state.incoming = Some(Incoming::Writing {
             offer: offer.clone(),
-            received: 0,
+            meter,
+            cancel: cancel.clone(),
         });
         (offer, destination)
     };
     let mut job = ReceiveJob {
         service: service.clone(),
+        cancel: cancel.clone(),
+        filename: offer.filename.clone(),
         notice: format!("Could not save {}.", offer.filename),
-        entry: None,
+        committed: false,
     };
     let folder = destination
         .parent()
@@ -179,10 +226,13 @@ async fn upload(
     );
     let mut stream = body.into_data_stream();
     let mut written = 0_u64;
-    while let Some(frame) = timeout(CHUNK_TIMEOUT, stream.next())
-        .await
-        .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
-    {
+    loop {
+        let frame = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(StatusCode::GONE),
+            frame = timeout(CHUNK_TIMEOUT, stream.next()) => frame.map_err(|_| StatusCode::REQUEST_TIMEOUT)?,
+        };
+        let Some(frame) = frame else { break };
         let bytes = frame.map_err(|_| StatusCode::BAD_REQUEST)?;
         written = written.saturating_add(bytes.len() as u64);
         if written > offer.size {
@@ -191,8 +241,8 @@ async fn upload(
         file.write_all(&bytes)
             .await
             .map_err(|_| StatusCode::INSUFFICIENT_STORAGE)?;
-        if let Some(Incoming::Writing { received, .. }) = &mut service.0.lock().unwrap().incoming {
-            *received = written;
+        if let Some(Incoming::Writing { meter, .. }) = &mut service.0.lock().unwrap().incoming {
+            meter.add_bytes(bytes.len());
         }
     }
     if written != offer.size {
@@ -202,6 +252,11 @@ async fn upload(
         .await
         .map_err(|_| StatusCode::INSUFFICIENT_STORAGE)?;
     file.into_std().await;
+    // Serialize the final rename against cancellation so only one can win.
+    let mut state = service.0.lock().unwrap();
+    if cancel.is_cancelled() {
+        return Err(StatusCode::GONE);
+    }
     staged.persist_noclobber(&destination).map_err(|error| {
         if error.error.kind() == std::io::ErrorKind::AlreadyExists {
             job.notice = format!(
@@ -213,15 +268,18 @@ async fn upload(
             StatusCode::INSUFFICIENT_STORAGE
         }
     })?;
-    job.notice = format!("Saved {}.", offer.filename);
-    let recipient = service.0.lock().unwrap().local_name.clone();
-    job.entry = Some(history::Entry::new(
+    let recipient = state.local_name.clone();
+    state.notice = Some(Notice::new(format!("Saved {}.", offer.filename), false));
+    state.history.record(history::Entry::new(
         offer.filename,
         offer.size,
         offer.sender,
         recipient,
         history::Direction::Received,
     ));
+    state.last_received = Some(offer.id);
+    state.incoming = None;
+    job.committed = true;
     Ok(StatusCode::CREATED)
 }
 
@@ -230,13 +288,18 @@ pub async fn send(
     code: &str,
     sender: String,
     draft: &Draft,
-) -> Result<(), String> {
+    job: &SendJob,
+) -> Result<SendResult, String> {
     let client = tls::client(&peer.fingerprint)?;
     let file = draft.open().await?;
     let size = draft.preview.size;
     let base = format!("https://{}/v2", peer.address);
-    let (challenge, proof) = pair::connect(&client, &base, &peer.fingerprint, code).await?;
-    let response = client
+    let (challenge, proof) = tokio::select! {
+        _ = job.status.cancel.cancelled() => return Ok(SendResult::Canceled),
+        pairing = pair::connect(&client, &base, &peer.fingerprint, code) => pairing?,
+    };
+    let transfer = async {
+        let response = client
         .post(format!("{base}/offer"))
         .timeout(OFFER_TIMEOUT + Duration::from_secs(10))
         .json(&AuthorizedOffer {
@@ -253,35 +316,88 @@ pub async fn send(
         .map_err(|_| {
             "Could not reach or verify the receiving device. Check its receive code and connection."
         })?;
-    match response.status() {
-        StatusCode::OK => {}
-        StatusCode::REQUEST_TIMEOUT => return Err("The receiver did not respond in time.".into()),
-        StatusCode::FORBIDDEN => return Err("The receiver declined the transfer.".into()),
-        StatusCode::UNAUTHORIZED => {
-            return Err("The device code expired. Ask the receiver for a fresh one.".into())
+        match response.status() {
+            StatusCode::OK => {}
+            StatusCode::REQUEST_TIMEOUT => {
+                return Err("The receiver did not respond in time.".into())
+            }
+            StatusCode::FORBIDDEN => return Err("The receiver declined the transfer.".into()),
+            StatusCode::UNAUTHORIZED => {
+                return Err("The device code expired. Ask the receiver for a fresh one.".into())
+            }
+            StatusCode::CONFLICT => {
+                return Err("The receiving device is busy. Try again shortly.".into())
+            }
+            status => return Err(format!("The receiver rejected the request ({status}).")),
         }
-        StatusCode::CONFLICT => {
-            return Err("The receiving device is busy. Try again shortly.".into())
+        let ticket: Uuid = small_json(response).await?;
+        let meter = job.status.meter.clone();
+        meter.lock().unwrap().start();
+        let cancel = job.status.cancel.clone();
+        let stream = ReaderStream::new(file.take(size)).then(move |chunk| {
+            let meter = meter.clone();
+            let cancel = cancel.clone();
+            async move {
+                // Keep the connection alive while the cancel request reaches the receiver.
+                if cancel.is_cancelled() {
+                    std::future::pending::<()>().await;
+                }
+                if let Ok(bytes) = &chunk {
+                    meter.lock().unwrap().add_bytes(bytes.len());
+                }
+                chunk
+            }
+        });
+        let response = client
+            .put(format!("{base}/upload/{ticket}"))
+            .timeout(Duration::from_secs(60 * 60))
+            .header(reqwest::header::CONTENT_LENGTH, size)
+            .body(reqwest::Body::wrap_stream(stream))
+            .send()
+            .await;
+        let status = match response {
+            Ok(response) => response.status(),
+            // A receiver may close the upload before the response reaches the sender.
+            Err(_) => {
+                match client
+                    .get(format!("{base}/offer/{challenge}"))
+                    .timeout(Duration::from_secs(2))
+                    .send()
+                    .await
+                    .map(|response| response.status())
+                {
+                    Ok(status @ (StatusCode::CREATED | StatusCode::GONE)) => status,
+                    _ => return Err("The connection closed while sending the file.".into()),
+                }
+            }
+        };
+        match status {
+            StatusCode::CREATED => Ok(SendResult::Sent),
+            StatusCode::GONE => Ok(SendResult::Canceled),
+            StatusCode::CONFLICT => {
+                Err("A file already exists at the receiver’s chosen location.".into())
+            }
+            status => Err(format!("The receiver could not save the file ({status}).")),
         }
-        status => return Err(format!("The receiver rejected the request ({status}).")),
+    };
+    tokio::pin!(transfer);
+    tokio::select! {
+        biased;
+        result = &mut transfer => return result,
+        _ = job.status.cancel.cancelled() => {},
     }
-    let ticket: Uuid = small_json(response).await?;
-    let stream = ReaderStream::new(file.take(size));
-    let response = client
-        .put(format!("{base}/upload/{ticket}"))
-        .timeout(Duration::from_secs(60 * 60))
-        .header(reqwest::header::CONTENT_LENGTH, size)
-        .body(reqwest::Body::wrap_stream(stream))
+
+    let outcome = client
+        .delete(format!("{base}/offer/{challenge}"))
+        .timeout(Duration::from_secs(3))
         .send()
         .await
-        .map_err(|_| "Connection lost while sending the file.")?;
-    match response.status() {
-        StatusCode::CREATED => Ok(()),
-        StatusCode::CONFLICT => {
-            Err("A file already exists at the receiver’s chosen location.".into())
-        }
-        status => Err(format!("The receiver could not save the file ({status}).")),
-    }
+        .map(|response| response.status());
+    Ok(match outcome {
+        Ok(StatusCode::NO_CONTENT) => SendResult::Canceled,
+        Ok(StatusCode::CONFLICT) => SendResult::Sent,
+        _ => SendResult::CancellationUnconfirmed,
+    })
 }
 
 #[cfg(test)]
@@ -331,8 +447,9 @@ mod tests {
         let blob = vec![42u8; 2 * 1024 * 1024];
         tokio::fs::write(&source, &blob).await.unwrap();
         let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
+        let job = service.begin_send(Uuid::new_v4(), &draft, peer.name.clone());
         assert!(service.snapshot().offer.is_none());
-        assert!(send(&peer, wrong_code, "Test PC".into(), &draft)
+        assert!(send(&peer, wrong_code, "Test PC".into(), &draft, &job)
             .await
             .unwrap_err()
             .contains("does not match"));
@@ -372,7 +489,10 @@ mod tests {
                 .decide(wait_for_offer(&service).await.id, None)
                 .unwrap();
         };
-        let (declined, ()) = tokio::join!(send(&peer, &code, "Test PC".into(), &draft), declining);
+        let (declined, ()) = tokio::join!(
+            send(&peer, &code, "Test PC".into(), &draft, &job),
+            declining
+        );
         assert!(declined.unwrap_err().contains("declined"));
         assert!(!saved.exists());
 
@@ -387,8 +507,11 @@ mod tests {
             service.decide(offer.id, Some(saved.clone())).unwrap();
             assert_eq!(tokio::fs::read(existing).await.unwrap(), b"keep me");
         };
-        let (sent, ()) = tokio::join!(send(&peer, &code, "Test PC".into(), &draft), approving);
-        sent.unwrap();
+        let (sent, ()) = tokio::join!(
+            send(&peer, &code, "Test PC".into(), &draft, &job),
+            approving
+        );
+        assert!(sent.unwrap() == SendResult::Sent);
         assert_eq!(tokio::fs::read(saved).await.unwrap(), blob);
         assert_eq!(service.snapshot().notice.unwrap().text, "Saved source.bin.");
         let restored = history::History::load(dir.path());
@@ -396,5 +519,143 @@ mod tests {
         assert_eq!(entries[0]["filename"], "source.bin");
         assert_eq!(entries[0]["from"], "Test PC");
         assert_eq!(entries[0]["to"], "Receiver");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires loopback TCP"]
+    async fn cancellation_withdraws_offers_and_discards_partial_files() {
+        use std::net::SocketAddr;
+        let receiver = Transfers::default();
+        let sender = Transfers::default();
+        let (port, fingerprint) = receiver.listen("Receiver".into()).await.unwrap();
+        let peer = TransferPeer {
+            name: "Receiver".into(),
+            address: SocketAddr::from(([127, 0, 0, 1], port)),
+            fingerprint,
+        };
+        let code = receiver.share_code().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.bin");
+        tokio::fs::write(&source, b"sample").await.unwrap();
+        let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
+        let id = Uuid::new_v4();
+        let job = sender.begin_send(id, &draft, peer.name.clone());
+        let canceling = async {
+            wait_for_offer(&receiver).await;
+            assert!(sender.cancel_send(id));
+        };
+        let (result, ()) = tokio::join!(
+            send(&peer, &code, "Test PC".into(), &draft, &job),
+            canceling
+        );
+        assert!(result.unwrap() == SendResult::Canceled);
+        assert!(receiver.snapshot().offer.is_none());
+        drop(job);
+        assert!(sender.snapshot().sending.is_none());
+
+        tokio::time::sleep(Duration::from_millis(1050)).await;
+        let client = tls::client(&peer.fingerprint).unwrap();
+        let base = format!("https://{}/v2", peer.address);
+        let (challenge, proof) = pair::connect(&client, &base, &peer.fingerprint, &code)
+            .await
+            .unwrap();
+        let offer = client
+            .post(format!("{base}/offer"))
+            .json(&AuthorizedOffer {
+                challenge,
+                proof,
+                metadata: Metadata {
+                    sender: "Test PC".into(),
+                    filename: "partial.bin".into(),
+                    size: 6,
+                },
+            })
+            .send();
+        let destination = dir.path().join("partial.bin");
+        let approve = async {
+            receiver
+                .decide(
+                    wait_for_offer(&receiver).await.id,
+                    Some(destination.clone()),
+                )
+                .unwrap();
+        };
+        let (response, ()) = tokio::join!(offer, approve);
+        let ticket: Uuid = small_json(response.unwrap()).await.unwrap();
+        let partial = futures_util::stream::once(async { Ok::<_, std::io::Error>(vec![1, 2, 3]) })
+            .chain(futures_util::stream::pending());
+        let upload = client
+            .put(format!("{base}/upload/{ticket}"))
+            .header("Content-Length", 6)
+            .body(reqwest::Body::wrap_stream(partial))
+            .send();
+        let cancel = async {
+            timeout(Duration::from_secs(5), async {
+                loop {
+                    let snapshot = serde_json::to_value(receiver.snapshot()).unwrap();
+                    if snapshot["receiving"]["bytes"] == 3 {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(15)).await;
+                }
+            })
+            .await
+            .expect("receiver should report bytes during upload");
+            assert!(receiver.cancel_receive(challenge));
+        };
+        let (result, ()) = tokio::join!(timeout(Duration::from_secs(5), upload), cancel);
+        if let Ok(response) = result.unwrap() {
+            assert_eq!(response.status(), StatusCode::GONE);
+        }
+        assert!(!destination.exists());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert!(receiver
+            .snapshot()
+            .notice
+            .unwrap()
+            .text
+            .contains("Canceled"));
+
+        tokio::time::sleep(Duration::from_millis(1050)).await;
+        let source = dir.path().join("large.bin");
+        File::create(&source)
+            .await
+            .unwrap()
+            .set_len(128 * 1024 * 1024)
+            .await
+            .unwrap();
+        let destination = dir.path().join("interrupted.bin");
+        let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
+        let id = Uuid::new_v4();
+        let job = sender.begin_send(id, &draft, peer.name.clone());
+        let interrupt = async {
+            let offer = wait_for_offer(&receiver).await;
+            receiver
+                .decide(offer.id, Some(destination.clone()))
+                .unwrap();
+            timeout(Duration::from_secs(5), async {
+                loop {
+                    let snapshot = serde_json::to_value(receiver.snapshot()).unwrap();
+                    if snapshot["receiving"]["bytes"]
+                        .as_u64()
+                        .is_some_and(|bytes| bytes > 0)
+                    {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+            })
+            .await
+            .expect("sender should start a real upload before cancellation");
+            let sent = serde_json::to_value(sender.snapshot()).unwrap();
+            assert!(sent["sending"]["bytes"].as_u64().unwrap() > 0);
+            assert!(sender.cancel_send(id));
+        };
+        let (finished, ()) = tokio::join!(
+            send(&peer, &code, "Test PC".into(), &draft, &job),
+            interrupt
+        );
+        assert_eq!(finished.unwrap(), SendResult::Canceled);
+        assert!(!destination.exists());
     }
 }
