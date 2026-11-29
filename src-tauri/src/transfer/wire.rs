@@ -1012,6 +1012,8 @@ mod tests {
         assert_eq!(entries[0]["filename"], "source.bin");
         assert_eq!(entries[0]["from"], "Test PC");
         assert_eq!(entries[0]["to"], "Receiver");
+        let id = service.snapshot().notice.unwrap().history_id.unwrap();
+        assert_eq!(restored.saved_directory(id).unwrap(), dir.path());
     }
 
     #[tokio::test]

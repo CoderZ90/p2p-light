@@ -150,12 +150,8 @@ impl State {
             return;
         };
         let file = &batch.offer.files[index];
-        let filename = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(&file.filename);
         let entry = history::Entry::new(
-            filename.to_owned(),
+            file.filename.clone(),
             file.size,
             batch.offer.sender.clone(),
             recipient,
