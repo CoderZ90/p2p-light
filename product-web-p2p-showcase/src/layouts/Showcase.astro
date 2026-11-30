@@ -1,0 +1,95 @@
+---
+import '../style.css';
+import ThemeSwitch from '../components/ThemeSwitch.jsx';
+import { ArrowUpRight } from 'lucide-react';
+const { title, description } = Astro.props;
+const links = [
+    ['/', 'Home'],
+    ['/docs/', 'Docs'],
+    ['/technical/', 'Technical'],
+    ['/about/', 'About'],
+    ['/#downloads', 'Downloads'],
+];
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{title} | AirMesh</title>
+        <meta name="description" content={description} />
+        <link rel="icon" href="/assets/mark.svg" />
+        <script is:inline>
+            const preference = matchMedia('(prefers-color-scheme: light)');
+            function applyTheme() {
+                let saved;
+                try {
+                    saved = localStorage.getItem('airmesh-showcase-theme');
+                } catch {}
+                document.documentElement.dataset.theme = [
+                    'light',
+                    'dark',
+                ].includes(saved)
+                    ? saved
+                    : preference.matches
+                      ? 'light'
+                      : 'dark';
+            }
+            applyTheme();
+            preference.addEventListener('change', applyTheme);
+        </script>
+    </head>
+    <body>
+        <a class="skip" href="#content">
+            Skip to content
+        </a>
+        <header class="wrap">
+            <a class="brand" href="/">
+                <img src="/assets/mark.svg" alt="" width="36" height="36" />
+                AirMesh
+            </a>
+            <nav aria-label="Main navigation">
+                {links.map(([url, label]) => (
+                    <a
+                        href={url}
+                        aria-current={
+                            Astro.url.pathname === url ? 'page' : undefined
+                        }
+                    >
+                        {label}
+                    </a>
+                ))}
+            </nav>
+            <ThemeSwitch client:load />
+        </header>
+        <main id="content" class="wrap">
+            <slot />
+        </main>
+        <footer class="wrap">
+            <a class="brand" href="/">
+                <img src="/assets/mark.svg" alt="" width="28" height="28" />
+                AirMesh
+            </a>
+            <a href="https://github.com/CoderZ90/p2p-light">
+                GitHub <ArrowUpRight />
+            </a>
+        </footer>
+        <script>
+            if ('IntersectionObserver' in window) {
+                const observer = new IntersectionObserver((entries) => {
+                    for (const entry of entries) {
+                        if (!entry.isIntersecting) continue;
+                        entry.target.classList.add('arrived');
+                        observer.unobserve(entry.target);
+                    }
+                });
+                document
+                    .querySelectorAll(
+                        'main > section, main > .facts, article section',
+                    )
+                    .forEach((el) => observer.observe(el));
+            }
+        </script>
+    </body>
+</html>
