@@ -1,32 +1,46 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Dialog } from './dialog';
 
 export function UpdatePrompt({ busy }: { busy: boolean }) {
     const [version, setVersion] = useState<string | null>(null);
     const [installing, setInstalling] = useState(false);
     const [error, setError] = useState('');
+    const closing = useRef(false);
+    const busyRef = useRef(busy);
+    busyRef.current = busy;
 
     useEffect(() => {
-        let closed = false;
-        let timer: ReturnType<typeof setTimeout>;
-        async function check() {
+        let mounted = true;
+        const registration = getCurrentWindow().onCloseRequested(async event => {
+            if (!mounted || closing.current) {
+                event.preventDefault();
+                return;
+            }
+            closing.current = true;
+            if (busyRef.current) return; // Honor normal quit during a transfer.
             try {
                 const next = await invoke<string | null>('check_update');
-                if (!closed && next) setVersion(next);
+                if (mounted && next) {
+                    event.preventDefault();
+                    setVersion(next);
+                }
             } catch (cause) {
+                // With no reachable feed, let the original close request finish.
                 console.warn('AirMesh update check failed', String(cause));
-            } finally {
-                if (!closed) timer = setTimeout(check, 30 * 60_000);
             }
-        }
-        timer = setTimeout(check, 5000);
-        return () => { closed = true; clearTimeout(timer); };
+        });
+        return () => {
+            mounted = false;
+            void registration.then(unlisten => unlisten());
+        };
     }, []);
 
-    if (!version || (busy && !installing)) return null;
-    function later() {
+    if (!version) return null;
+    function cancelClose() {
         if (installing) return;
+        closing.current = false;
         setVersion(null);
         setError('');
     }
@@ -41,13 +55,14 @@ export function UpdatePrompt({ busy }: { busy: boolean }) {
             setInstalling(false);
         }
     }
-    return <Dialog titleId="update-title" onDismiss={later}>
-        <h2 id="update-title">Update ready</h2>
-        <p>AirMesh {version} has been downloaded and verified. Close AirMesh to install it. The new version will be ready the next time you open the app.</p>
+    return <Dialog titleId="update-title" onDismiss={cancelClose}>
+        <h2 id="update-title">Update available</h2>
+        <p>Install AirMesh {version} before closing? The new version will be ready the next time you open the app.</p>
+        {busy && <p>Finish the current transfer to install the update.</p>}
         {error && <p className="transfer-error" role="alert">{error}</p>}
         <div className="dialog-actions">
-            <button type="button" className="transfer-button subtle" disabled={installing} onClick={later}>Later</button>
-            <button type="button" className="transfer-button" disabled={installing || busy} onClick={install}>{installing ? 'Closing…' : 'Close and update'}</button>
+            <button type="button" className="transfer-button subtle" disabled={installing} onClick={() => void getCurrentWindow().destroy().catch(cause => setError(String(cause)))}>Skip and close</button>
+            <button type="button" className="transfer-button" disabled={installing || busy} onClick={install}>{installing ? 'Updating…' : 'Close and update'}</button>
         </div>
     </Dialog>;
 }
