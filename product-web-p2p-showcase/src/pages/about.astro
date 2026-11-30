@@ -5,30 +5,25 @@ import { ArrowUpRight, Network } from 'lucide-react';
 
 <Showcase
     title="About"
-    description="Why AirMesh transfers files over your local network and what stays on each device."
+    description="Why Airpeer transfers files over your local network and what stays on each device."
 >
     <section class="about-lead">
         <div class="page-head">
             <Network />
-            <h1>About AirMesh.</h1>
+            <h1>About Airpeer.</h1>
             <p>
-                A file on your laptop should be within reach of the phone beside
-                it. AirMesh connects the two over the network they already
+                Airpeer was previously called AirMesh. A file on your laptop should be within reach of the phone beside
+                it. Airpeer connects the two over the network they already
                 share.
             </p>
         </div>
-        <figure>
-            <img
-                src="/assets/airmesh-cover.png"
-                alt="AirMesh, offline peer-to-peer file sharing"
-            />
-        </figure>
+        <figure class="brand-cover" aria-label="Airpeer"><img src="/assets/mark.svg" width="88" height="88" alt=""/><strong>Airpeer</strong></figure>
     </section>
     <section class="essay">
         <h2>Built for nearby devices.</h2>
         <div>
             <p>
-                On a shared Wi-Fi network or a wired LAN, AirMesh discovers
+                On a shared Wi-Fi network or a wired LAN, Airpeer discovers
                 other devices automatically. The sender chooses the files and
                 the receiver decides whether to accept them. A transfer can
                 finish even when the network has no internet connection.
@@ -58,3 +53,9 @@ import { ArrowUpRight, Network } from 'lucide-react';
         </div>
     </section>
 </Showcase>
+
+<style>
+    .brand-cover { display: flex; gap: 16px; align-items: center; justify-content: center; border-radius: 28px; padding: 48px 16px; background: var(--surface); }
+    .brand-cover img { width: clamp(48px, 7vw, 88px); height: auto; }
+    .brand-cover strong { font-size: clamp(48px, 7vw, 88px); letter-spacing: -.04em; }
+</style>

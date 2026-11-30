@@ -59,7 +59,7 @@ export default function ShowcaseHero({ repo }) {
                 </h1>
                 <p>Send files between devices on the same network, even without internet.</p>
                 <div className="actions">
-                    <a className="button primary" href="#downloads"><ArrowDownToLine/>Download AirMesh</a>
+                    <a className="button primary" href="#downloads"><ArrowDownToLine/>Download Airpeer</a>
                     <a className="button tonal" href={repo}><CodeXml/>View on GitHub</a>
                 </div>
             </div>
@@ -72,8 +72,8 @@ export default function ShowcaseHero({ repo }) {
         </section>
         <figure className="app-cover" data-alternate={alternate}>
             <div className="cover-stage">
-                <img className="cover-dark" src="/assets/discovery-dark.png" alt="AirMesh device discovery in dark mode" width="1841" height="1177"/>
-                <img className="cover-light" src="/assets/discovery-light.png" alt="AirMesh device discovery in light mode" width="1790" height="1178"/>
+                <img className="cover-dark" src="/assets/discovery-dark.png" alt="Airpeer device discovery in dark mode" width="1841" height="1177"/>
+                <img className="cover-light" src="/assets/discovery-light.png" alt="Airpeer device discovery in light mode" width="1790" height="1178"/>
             </div>
             <figcaption><span>Device discovery</span><div className="cover-controls">
                 <button type="button" aria-label="Switch screenshot appearance" onClick={() => { setAlternate(!alternate); setPaused(true); }}><SunMoon/></button>

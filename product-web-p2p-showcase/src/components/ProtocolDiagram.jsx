@@ -42,7 +42,7 @@ const stages = [
         icon: Files,
         direction: ArrowRight,
         title: 'Stream the files',
-        detail: 'A batch can contain up to 24 files. AirMesh sends up to three files concurrently while reporting progress, speed, and estimated time remaining.',
+        detail: 'A batch can contain up to 24 files. Airpeer sends up to three files concurrently while reporting progress, speed, and estimated time remaining.',
     },
     {
         name: 'Confirm',

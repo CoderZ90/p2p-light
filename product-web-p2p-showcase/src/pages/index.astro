@@ -20,15 +20,15 @@ const builds = repo + '/actions/workflows/desktop.yml';
 const packages = [
     {
         name: 'Windows',
-        info: 'x64 installer, v0.1.1',
-        url: './downloads/AirMesh_0.1.1_x64-setup.exe',
+        info: 'Latest x64 installer',
+        url: repo + '/releases/latest',
         icon: Monitor,
-        action: 'Download EXE',
+        action: 'View latest release',
     },
     {
         name: 'Android',
-        info: 'ARM64 test build, v0.1.2',
-        url: './downloads/AirMesh-Android-arm64-0.1.2.apk',
+        info: 'ARM64 test build, v0.1.6',
+        url: './downloads/Airpeer-Android-arm64-0.1.6.apk',
         icon: Smartphone,
         action: 'Download APK',
     },
@@ -51,7 +51,7 @@ const packages = [
 
 <Showcase
     title="Nearby file sharing"
-    description="Discover AirMesh and download it for your devices."
+    description="Discover Airpeer and download it for your devices."
 >
     <ShowcaseHero repo={repo} client:load />
     <section class="feature-section"><h2>Sharing on your network.</h2><div class="facts">
@@ -82,7 +82,7 @@ const packages = [
                 <li>
                     <strong>Find your device</strong>
                     <p>
-                        Open AirMesh on both devices while connected to the same
+                        Open Airpeer on both devices while connected to the same
                         network.
                     </p>
                 </li>
@@ -105,16 +105,17 @@ const packages = [
                 Read the setup guide <ArrowUpRight />
             </a>
         </div>
-        <figure class="preview"><img src="/assets/pairing.png" width="960" height="670" alt="AirMesh prompts for a six-digit pairing code before sending a file to Studio PC." loading="lazy" /></figure>
+        <figure class="preview"><img src="/assets/pairing.png" width="960" height="670" alt="Airpeer prompts for a six-digit pairing code before sending a file to Studio PC." loading="lazy" /></figure>
     </section>
     <section id="downloads">
-        <h2>Get AirMesh.</h2>
+        <h2>Get Airpeer.</h2>
         <p>Choose a build for each device you want to connect.</p>
         <div class="packages">
             {packages.map(({ name, info, url, icon: Icon, action }) => (
                 <a
                     href={url}
-                    download={url === builds ? undefined : true}
+                    data-windows-release={name === 'Windows' ? true : undefined}
+                    download={url.startsWith('./downloads/') ? true : undefined}
                     class="package"
                 >
                     <Icon />
@@ -122,8 +123,7 @@ const packages = [
                         <strong>{name}</strong>
                         <small>{info}</small>
                     </span>
-                    <b>
-                        {action}
+                    <b><span>{action}</span>
                         {url === builds ? <ArrowUpRight /> : <ArrowDown />}
                     </b>
                 </a>
@@ -136,3 +136,28 @@ const packages = [
 </Showcase>
 
 
+
+<script>
+    const windows = document.querySelector<HTMLAnchorElement>('[data-windows-release]');
+    async function resolveWindowsInstaller(windows: HTMLAnchorElement) {
+        const repository = 'CoderZ90/p2p-light';
+        try {
+            const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`);
+            if (response.ok) {
+                const release = await response.json();
+                const prefix = `https://github.com/${repository}/releases/download/${release.tag_name}/`;
+                const installer = release.assets.find((asset: { name: string; browser_download_url: string }) =>
+                    /^(?:AirMesh|Airpeer)_[\d.]+_x64-setup\.exe$/i.test(asset.name) &&
+                    asset.browser_download_url === prefix + asset.name
+                );
+                if (installer) {
+                    windows.href = installer.browser_download_url;
+                    windows.querySelector('b span')!.textContent = 'Download EXE';
+                }
+            }
+        } catch {
+            // The server-rendered link still opens GitHub's latest release.
+        }
+    }
+    if (windows) void resolveWindowsInstaller(windows);
+</script>
