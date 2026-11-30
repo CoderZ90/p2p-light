@@ -4,9 +4,9 @@ use tauri::{AppHandle, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex;
 
-// Only the Rust updater owns the verified installer. The UI supplies a version, never a URL.
+// Only the Rust updater owns the update metadata. The UI supplies a version, never a URL.
 #[derive(Default)]
-pub struct PendingUpdate(Mutex<Option<(Update, Vec<u8>)>>);
+pub struct PendingUpdate(Mutex<Option<Update>>);
 
 #[tauri::command]
 pub async fn check_update(
@@ -17,24 +17,22 @@ pub async fn check_update(
         return Ok(None);
     }
     let mut pending = pending.0.lock().await;
-    if let Some((update, _)) = pending.as_ref() {
-        return Ok(Some(update.version.clone()));
-    }
+    *pending = None;
     let updater = app
         .updater_builder()
         .timeout(Duration::from_secs(120))
         .restart_after_install(false)
         .build()
         .map_err(|e| e.to_string())?;
-    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+    let Some(update) = tokio::time::timeout(Duration::from_secs(3), updater.check())
+        .await
+        .map_err(|_| "Update check timed out")?
+        .map_err(|e| e.to_string())?
+    else {
         return Ok(None);
     };
-    let bytes = update
-        .download(|_, _| {}, || {})
-        .await
-        .map_err(|e| e.to_string())?;
     let version = update.version.clone();
-    *pending = Some((update, bytes));
+    *pending = Some(update);
     Ok(Some(version))
 }
 
@@ -45,12 +43,19 @@ pub async fn install_update(
     transfers: State<'_, Transfers>,
 ) -> Result<(), String> {
     let pending = pending.0.lock().await;
-    let (update, bytes) = pending
+    let update = pending
         .as_ref()
-        .filter(|(update, _)| update.version == version)
+        .filter(|update| update.version == version)
         .ok_or("The update is no longer ready. Reopen AirMesh to check again.")?;
     if transfers.is_busy() {
         return Err("Finish the current transfer before closing AirMesh.".into());
+    }
+    let bytes = update
+        .download(|_, _| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
+    if transfers.is_busy() {
+        return Err("A transfer started. Finish it before updating.".into());
     }
     update.install(bytes).map_err(|e| e.to_string())
 }
