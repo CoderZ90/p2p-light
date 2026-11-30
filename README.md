@@ -183,11 +183,11 @@ Saved pairings, device keys, transfer history, and completed files rely on the o
 <details>
 <summary><strong>Signed Windows updates</strong></summary>
 
-Install the signed x64 Windows setup package once. AirMesh checks the repository's latest release at startup and every 30 minutes. When a newer signed installer is verified, choose **Close and update** or **Later**. Open AirMesh normally after installation. Pending and active transfers defer the prompt.
+Install the signed x64 Windows setup package once. When you close the app, AirMesh checks once for a newer Windows release. With no update or an unreachable feed, it closes normally. If a newer version exists, choose **Close and update** to download and verify it, or **Skip and close**. Escape cancels closing. Closing during a transfer skips the check.
 
 The Windows release workflow publishes a signed NSIS installer and a Tauri-compatible `latest.json` on app-code pushes to `main`. Website-only changes do not trigger it. Automatic downloads require the GitHub Releases feed to be publicly readable. Portable and older private-channel builds need a one-time installation of the new setup package.
 
-Configure the Actions secret `TAURI_SIGNING_PRIVATE_KEY` and variable `AIRMESH_UPDATER_PUBLIC_KEY` from the existing signing pair. A protected key also requires the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key outside the repository. To build a signed installer locally, run `./scripts/release.ps1 -Version 0.1.3 -Repository CoderZ90/p2p-light`. The script also accepts the existing key pair in the local AirMeshReleaseSigning folder.
+Configure the Actions secret `TAURI_SIGNING_PRIVATE_KEY` and variable `AIRMESH_UPDATER_PUBLIC_KEY` from the existing signing pair. A protected key also requires the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key outside the repository. To build a signed installer locally, run `./scripts/release.ps1 -Version 0.1.4 -Repository CoderZ90/p2p-light`. The script also accepts the existing key pair in the local AirMeshReleaseSigning folder.
 </details>
 
 ---
