@@ -41,14 +41,14 @@ type Snapshot = {
     peers: (Device & { address: string })[];
 };
 
-function useAirMesh() {
+function useAirpeer() {
     const [data, setData] = useState<Snapshot | null>(null);
     const [problem, setProblem] = useState('');
     const [transfers, setTransfers] = useState<TransferSnapshot | null>(null);
     useEffect(() => {
         if (!isTauri()) {
             setProblem(
-                'Open the AirMesh desktop app to discover devices on your network.',
+                'Open the Airpeer desktop app to discover devices on your network.',
             );
             return;
         }
@@ -128,7 +128,7 @@ function Symbol({
 }
 
 function App() {
-    const { data, transfers, rememberCode, problem } = useAirMesh();
+    const { data, transfers, rememberCode, problem } = useAirpeer();
     const [selected, setSelected] = useState<Device | null>(null);
     const [view, setView] = useState<'devices' | 'history'>('devices');
     const [sentCount, setSentCount] = useState(0);
@@ -190,7 +190,7 @@ function App() {
                         alt=""
                         className="shrink-0"
                     />
-                    AirMesh
+                    Airpeer
                 </div>
                 <div className="appearance">
                     <AccentPicker />
@@ -235,7 +235,7 @@ function App() {
                     )}
                 </div>
 
-                <nav className="view-switch" aria-label="AirMesh views">
+                <nav className="view-switch" aria-label="Airpeer views">
                     <button
                         type="button"
                         aria-current={view === 'devices' ? 'page' : undefined}
@@ -386,7 +386,7 @@ function App() {
                                 <p>
                                     {problem ||
                                         (active
-                                            ? 'Open AirMesh on another device on this network.'
+                                            ? 'Open Airpeer on another device on this network.'
                                             : 'Preparing the local discovery service…')}
                                 </p>
                             </div>

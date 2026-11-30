@@ -1,5 +1,5 @@
 {
-    "productName": "AirMesh",
+    "productName": "Airpeer",
     "version": "0.1.0",
     "identifier": "local.airmesh.desktop",
     "build": {
@@ -11,7 +11,7 @@
     "app": {
         "windows": [
             {
-                "title": "AirMesh",
+                "title": "Airpeer",
                 "theme": "Dark",
                 "backgroundColor": "#17111a",
                 "width": 960,

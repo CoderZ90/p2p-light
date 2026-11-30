@@ -472,5 +472,5 @@ pub fn run() {
             android::decide_transfer
         ])
         .run(tauri::generate_context!())
-        .expect("AirMesh runtime failed");
+        .expect("Airpeer runtime failed");
 }

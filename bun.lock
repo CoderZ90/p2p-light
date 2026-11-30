@@ -3,7 +3,7 @@
   "configVersion": 0,
   "workspaces": {
     "": {
-      "name": "airmesh",
+      "name": "airpeer",
       "dependencies": {
         "@tauri-apps/api": "^2",
         "lucide-react": "^0.468.0",

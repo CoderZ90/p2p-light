@@ -1,11 +1,11 @@
 <div align="center">
 
-# AirMesh
+# Airpeer
 <p align="center">
     <img
-        src="cover.png"
-        alt="AirMesh — Offline P2P File Sharing"
-        width="1200"
+        src="src-tauri/icons/mark.svg"
+        alt="Airpeer — Offline P2P File Sharing"
+        width="96"
     />
 </p>
 
@@ -24,13 +24,13 @@ Local peer-to-peer file sharing for Windows, Linux, macOS and Android (test buil
 
 ---
 
-AirMesh lets devices discover each other and exchange files directly over a local network. No cloud relay or active internet connection is required for discovery or transfers. Connect to the same Wi-Fi or LAN, choose a device, and send.
+Airpeer lets devices discover each other and exchange files directly over a local network. No cloud relay or active internet connection is required for discovery or transfers. Connect to the same Wi-Fi or LAN, choose a device, and send.
 
 ## Features
 
 | | |
 | :--- | :--- |
-| **Automatic discovery**<br>Find nearby AirMesh devices without entering IP addresses. | **Offline transfers**<br>Send files over a shared local network, even without internet. |
+| **Automatic discovery**<br>Find nearby Airpeer devices without entering IP addresses. | **Offline transfers**<br>Send files over a shared local network, even without internet. |
 | **Authenticated encryption**<br>TLS 1.3, certificate pinning and six-digit pairing via SPAKE2. | **Batch sharing**<br>Send up to 24 files, with three concurrent streams. |
 | **Transfer controls**<br>Live progress, speed, estimated time remaining and cancellation. | **Local history**<br>Keep up to 200 completed transfers and reopen received file locations. |
 | **Remembered devices**<br>Skip the pairing code on future sends in the approved direction. | **Safe file handling**<br>Receiver approval, overwrite protection and incomplete-file cleanup. |
@@ -50,7 +50,7 @@ Desktop test packages are available as artifacts from the **Desktop builds** Git
 
 ### Send your first file
 
-1. Open AirMesh on both devices connected to the same local network.
+1. Open Airpeer on both devices connected to the same local network.
 2. On the receiver, open **Device ID** and share the six-digit code through a trusted channel for first-time pairing.
 3. On the sender, select **Send**, choose or drop files, review the queue and confirm.
 4. On the receiver, approve the request and choose where to save the files.
@@ -81,7 +81,7 @@ sequenceDiagram
 ```
 <!-- readme-gen:end:architecture -->
 
-AirMesh uses **UDP multicast and subnet broadcast** for discovery, a **Rust / Tokio** backend for networking, and **Tauri IPC** to expose peer snapshots to the React interface. Files stream directly between devices over authenticated TLS 1.3 connections.
+Airpeer uses **UDP multicast and subnet broadcast** for discovery, a **Rust / Tokio** backend for networking, and **Tauri IPC** to expose peer snapshots to the React interface. Files stream directly between devices over authenticated TLS 1.3 connections.
 
 The packaged app embeds its interface, fonts and icons. Internet access may still be required to install missing runtimes or fetch updates.
 
@@ -159,16 +159,16 @@ Each instance sends a beacon immediately and every four seconds on UDP port `477
 
 The receiver derives a peer's address from the UDP datagram. Expiry uses time since local receipt, so machines can disagree about wall-clock time. A peer expires after 16 seconds without a heartbeat, on the next four-second sweep. The UI reflects the change on its next poll. This tolerates transient packet loss and handles abrupt shutdown without a goodbye message.
 
-A socket failure clears the stale registry and starts a fresh session. AirMesh checks adapter addresses on each heartbeat and keeps working if at least one announcement path succeeds. **Listening** means the socket is ready and the OS accepted an outgoing announcement. It does not confirm that another device received it. Wi-Fi client isolation and host firewall policy can block both paths.
+A socket failure clears the stale registry and starts a fresh session. Airpeer checks adapter addresses on each heartbeat and keeps working if at least one announcement path succeeds. **Listening** means the socket is ready and the OS accepted an outgoing announcement. It does not confirm that another device received it. Wi-Fi client isolation and host firewall policy can block both paths.
 
 </details>
 
 <details>
 <summary><strong>Pairing, encryption and streaming internals</strong></summary>
 
-The receiver keeps a TLS identity in its per-user AirMesh data directory. Discovery advertises its certificate fingerprint and transfer port. The first send pins the presented certificate and uses the six-digit code in a SPAKE2 exchange bound to that fingerprint. AirMesh limits a code to twelve handshake attempts and a ten-minute lifetime. Open **Device ID** for a fresh code after it expires or reaches its attempt limit.
+The receiver keeps a TLS identity in its per-user Airpeer data directory. Discovery advertises its certificate fingerprint and transfer port. The first send pins the presented certificate and uses the six-digit code in a SPAKE2 exchange bound to that fingerprint. Airpeer limits a code to twelve handshake attempts and a ten-minute lifetime. Open **Device ID** for a fresh code after it expires or reaches its attempt limit.
 
-If both sides choose to remember the pairing, AirMesh derives a separate high-entropy credential from that first exchange and saves it locally. On later sends, the app checks the stored fingerprint and proves possession of the saved credential. It uses TLS 1.3 for offers and files, and the receiver still approves each send. A changed fingerprint blocks the send. Use **Paired devices** to forget a pairing, even while the other PC is offline.
+If both sides choose to remember the pairing, Airpeer derives a separate high-entropy credential from that first exchange and saves it locally. On later sends, the app checks the stored fingerprint and proves possession of the saved credential. It uses TLS 1.3 for offers and files, and the receiver still approves each send. A changed fingerprint blocks the send. Use **Paired devices** to forget a pairing, even while the other PC is offline.
 
 An offer carries filenames and byte counts. The sender reads each active file in 64 KiB chunks. The receiver streams to temporary files in the approved destination folder, checks the exact byte counts, and commits each file without overwriting anything. Each instance handles one incoming batch and one outgoing batch at a time. The interface loads only the selected file preview.
 
@@ -183,11 +183,11 @@ Saved pairings, device keys, transfer history, and completed files rely on the o
 <details>
 <summary><strong>Signed Windows updates</strong></summary>
 
-Install the signed x64 Windows setup package once. When you close the app, AirMesh checks once for a newer Windows release. With no update or an unreachable feed, it closes normally. If a newer version exists, choose **Close and update** to download and verify it, or **Skip and close**. Escape cancels closing. Closing during a transfer skips the check.
+Install the signed x64 Windows setup package once. When you close the app, Airpeer checks once for a newer Windows release. With no update or an unreachable feed, it closes normally. If a newer version exists, choose **Close and update** to download and verify it, or **Skip and close**. Escape cancels closing. Closing during a transfer skips the check.
 
 The Windows release workflow publishes a signed NSIS installer and a Tauri-compatible `latest.json` on app-code pushes to `main`. Website-only changes do not trigger it. Automatic downloads require the GitHub Releases feed to be publicly readable. Portable and older private-channel builds need a one-time installation of the new setup package.
 
-Configure the Actions secret `TAURI_SIGNING_PRIVATE_KEY` and variable `AIRMESH_UPDATER_PUBLIC_KEY` from the existing signing pair. A protected key also requires the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key outside the repository. To build a signed installer locally, run `./scripts/release.ps1 -Version 0.1.4 -Repository CoderZ90/p2p-light`. The script also accepts the existing key pair in the local AirMeshReleaseSigning folder.
+Configure the Actions secret `TAURI_SIGNING_PRIVATE_KEY` and variable `AIRMESH_UPDATER_PUBLIC_KEY` from the existing signing pair. A protected key also requires the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key outside the repository. To build a signed installer locally, run `./scripts/release.ps1 -Version 0.1.7 -Repository CoderZ90/p2p-light`. The script also accepts the existing key pair in the local AirMeshReleaseSigning folder.
 </details>
 
 ---

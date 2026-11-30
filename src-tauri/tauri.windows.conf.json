@@ -1,7 +1,11 @@
 {
+    "mainBinaryName": "airmesh",
     "bundle": {
-        "targets": [
-            "nsis"
-        ]
+        "targets": ["nsis"],
+        "windows": {
+            "nsis": {
+                "installerHooks": "rename-hooks.nsh"
+            }
+        }
     }
 }

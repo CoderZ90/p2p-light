@@ -1,6 +1,6 @@
 I want to build a lightweight, cross-platform, local-first peer-to-peer file-sharing desktop application inspired by LocalSend.
 
-This project will eventually serve as a foundation for a decentralized local networking ecosystem called AirMesh.
+This project will eventually serve as a foundation for a decentralized local networking ecosystem called Airpeer.
 
 Tech stack:
 - Tauri

@@ -46,9 +46,9 @@ pub async fn install_update(
     let update = pending
         .as_ref()
         .filter(|update| update.version == version)
-        .ok_or("The update is no longer ready. Reopen AirMesh to check again.")?;
+        .ok_or("The update is no longer ready. Reopen Airpeer to check again.")?;
     if transfers.is_busy() {
-        return Err("Finish the current transfer before closing AirMesh.".into());
+        return Err("Finish the current transfer before closing Airpeer.".into());
     }
     let bytes = update
         .download(|_, _| {}, || {})

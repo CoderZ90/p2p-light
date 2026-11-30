@@ -28,7 +28,7 @@ export function UpdatePrompt({ busy }: { busy: boolean }) {
                 }
             } catch (cause) {
                 // With no reachable feed, let the original close request finish.
-                console.warn('AirMesh update check failed', String(cause));
+                console.warn('Airpeer update check failed', String(cause));
             }
         });
         return () => {
@@ -57,7 +57,7 @@ export function UpdatePrompt({ busy }: { busy: boolean }) {
     }
     return <Dialog titleId="update-title" onDismiss={cancelClose}>
         <h2 id="update-title">Update available</h2>
-        <p>Install AirMesh {version} before closing? The new version will be ready the next time you open the app.</p>
+        <p>Install Airpeer {version} before closing? The new version will be ready the next time you open the app.</p>
         {busy && <p>Finish the current transfer to install the update.</p>}
         {error && <p className="transfer-error" role="alert">{error}</p>}
         <div className="dialog-actions">

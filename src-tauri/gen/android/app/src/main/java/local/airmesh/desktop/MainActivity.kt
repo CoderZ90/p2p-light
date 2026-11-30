@@ -37,9 +37,9 @@ class MainActivity : TauriActivity() {
         super.onResume()
         try {
             multicastLock = applicationContext.getSystemService(WifiManager::class.java)
-                ?.createMulticastLock("AirMesh")?.apply { acquire() }
+                ?.createMulticastLock("Airpeer")?.apply { acquire() }
         } catch (error: RuntimeException) {
-            Log.w("AirMesh", "Could not enable Wi-Fi multicast reception", error)
+            Log.w("Airpeer", "Could not enable Wi-Fi multicast reception", error)
         }
     }
 
