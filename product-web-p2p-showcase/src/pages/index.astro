@@ -1,0 +1,138 @@
+---
+import Showcase from '../layouts/Showcase.astro';
+
+import ShowcaseHero from '../components/ShowcaseHero.jsx';
+import {
+
+    ArrowUpRight,
+    ArrowDown,
+    Laptop,
+    Smartphone,
+    Monitor,
+    Terminal,
+
+    Wifi,
+    ShieldCheck,
+    Files,
+} from 'lucide-react';
+const repo = 'https://github.com/CoderZ90/p2p-light';
+const builds = repo + '/actions/workflows/desktop.yml';
+const packages = [
+    {
+        name: 'Windows',
+        info: 'x64 installer, v0.1.1',
+        url: './downloads/AirMesh_0.1.1_x64-setup.exe',
+        icon: Monitor,
+        action: 'Download EXE',
+    },
+    {
+        name: 'Android',
+        info: 'ARM64 test build, v0.1.2',
+        url: './downloads/AirMesh-Android-arm64-0.1.2.apk',
+        icon: Smartphone,
+        action: 'Download APK',
+    },
+    {
+        name: 'macOS',
+        info: 'Unsigned DMG, workflow artifact',
+        url: builds,
+        icon: Laptop,
+        action: 'View builds',
+    },
+    {
+        name: 'Linux',
+        info: 'Debian package, workflow artifact',
+        url: builds,
+        icon: Terminal,
+        action: 'View builds',
+    },
+];
+---
+
+<Showcase
+    title="Nearby file sharing"
+    description="Discover AirMesh and download it for your devices."
+>
+    <ShowcaseHero repo={repo} client:load />
+    <section class="feature-section"><h2>Sharing on your network.</h2><div class="facts">
+        <div>
+            <Wifi />
+            <span>
+                <strong>Local discovery</strong>Find devices on your network
+            </span>
+        </div>
+        <div>
+            <ShieldCheck />
+            <span>
+                <strong>Encrypted transfers</strong>TLS 1.3 between devices
+            </span>
+        </div>
+        <div>
+            <Files />
+            <span>
+                <strong>Batch sharing</strong>Send up to 24 files at once
+            </span>
+        </div>
+    </div>
+    </section>
+    <section id="tour" class="tour">
+        <div>
+            <h2>Pair your devices.</h2>
+            <ol>
+                <li>
+                    <strong>Find your device</strong>
+                    <p>
+                        Open AirMesh on both devices while connected to the same
+                        network.
+                    </p>
+                </li>
+                <li>
+                    <strong>Pair and send</strong>
+                    <p>
+                        Choose the receiver, add your files, and enter their
+                        six-digit pairing code.
+                    </p>
+                </li>
+                <li>
+                    <strong>Accept the transfer</strong>
+                    <p>
+                        Approve the request on the receiving device and choose
+                        where to save your files.
+                    </p>
+                </li>
+            </ol>
+            <a class="text-link" href="/docs/">
+                Read the setup guide <ArrowUpRight />
+            </a>
+        </div>
+        <figure class="preview"><img src="/assets/pairing.png" width="960" height="670" alt="AirMesh prompts for a six-digit pairing code before sending a file to Studio PC." loading="lazy" /></figure>
+    </section>
+    <section id="downloads">
+        <h2>Get AirMesh.</h2>
+        <p>Choose a build for each device you want to connect.</p>
+        <div class="packages">
+            {packages.map(({ name, info, url, icon: Icon, action }) => (
+                <a
+                    href={url}
+                    download={url === builds ? undefined : true}
+                    class="package"
+                >
+                    <Icon />
+                    <span>
+                        <strong>{name}</strong>
+                        <small>{info}</small>
+                    </span>
+                    <b>
+                        {action}
+                        {url === builds ? <ArrowUpRight /> : <ArrowDown />}
+                    </b>
+                </a>
+            ))}
+        </div>
+        <small>
+            GitHub may require sign-in to download workflow artifacts.
+        </small>
+    </section>
+</Showcase>
+
+
