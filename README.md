@@ -18,13 +18,17 @@
 
 Local peer-to-peer file sharing for Windows, Linux, macOS and Android (test build).
 
-[Features](#features) · [Getting started](#getting-started) · [How it works](#how-it-works) · [Development](#development)
+[Features](#features) · [Getting started](#getting-started) · [How it works](#how-it-works) · [Development](#development) · [Technical reference](#technical-reference)
 
 </div>
 
 ---
 
-Airpeer lets devices discover each other and exchange files directly over a local network. No cloud relay or active internet connection is required for discovery or transfers. Connect to the same Wi-Fi or LAN, choose a device, and send.
+Airpeer is a small file-sharing app I started building because I wanted to move files between my devices without uploading them somewhere first. The idea is simple: open the app on two devices, connect them to the same local network, pick a file and send it.
+
+There is no account to create or central server to set up. Each device runs its own networking service, discovers other Airpeer instances and transfers files directly to them. Discovery and file transfers work even when the network has no internet access.
+
+Under the hood, the native backend is written in Rust with Tokio, while the interface is built with React and TypeScript using Tauri. I wanted to understand how device discovery, authentication and file streaming actually work rather than just build a UI around an existing file-sharing service.
 
 ## Features
 
@@ -34,6 +38,8 @@ Airpeer lets devices discover each other and exchange files directly over a loca
 | **Authenticated encryption**<br>TLS 1.3, certificate pinning and six-digit pairing via SPAKE2. | **Batch sharing**<br>Send up to 24 files, with three concurrent streams. |
 | **Transfer controls**<br>Live progress, speed, estimated time remaining and cancellation. | **Local history**<br>Keep up to 200 completed transfers and reopen received file locations. |
 | **Remembered devices**<br>Skip the pairing code on future sends in the approved direction. | **Safe file handling**<br>Receiver approval, overwrite protection and incomplete-file cleanup. |
+| **Direct transfers**<br>Files go straight from the sender to the receiver, without a cloud relay. | **Persistent identity**<br>Devices keep the same ID across restarts and network address changes. |
+| **Streamed uploads**<br>Files are read in chunks instead of loading the entire file into memory. | **Signed Windows updates**<br>The installed app verifies update signatures before installation. |
 
 ## Getting started
 
@@ -46,7 +52,7 @@ Airpeer lets devices discover each other and exchange files directly over a loca
 | macOS | App / DMG | Built-in WKWebView |
 | Android *(testing)* | ARM64 APK | Android 7.0+ with current System WebView |
 
-Desktop test packages are available as artifacts from the **Desktop builds** GitHub Actions workflow. macOS test builds are unsigned and unnotarized. Repository access may be required.
+[Windows releases](https://github.com/CoderZ90/p2p-light/releases) can be checked on GitHub. Desktop test packages are available as artifacts from the **Desktop builds** GitHub Actions workflow. macOS test builds are unsigned and unnotarized. Repository access may be required.
 
 ### Send your first file
 
@@ -63,31 +69,157 @@ On Android, use **Choose files** to open the system picker. Received files stay 
 
 ## How it works
 
+There are two separate parts to Airpeer's networking: finding other devices and actually sending files. Discovery uses UDP because it can announce a device to several machines at once. Transfers use HTTPS because they need a reliable, encrypted connection between two specific devices.
+
+### 1. The architecture
+
+```mermaid
+flowchart LR
+    subgraph A[Device A]
+        direction TB
+        AU[React interface] <-->|Tauri IPC| AR[Rust / Tokio]
+        AR --- AD[UDP discovery]
+        AR --- AT[HTTPS client and server]
+    end
+    subgraph B[Device B]
+        direction TB
+        BU[React interface] <-->|Tauri IPC| BR[Rust / Tokio]
+        BR --- BD[UDP discovery]
+        BR --- BT[HTTPS client and server]
+    end
+    AD <-->|Local beacons| BD
+    AT <-->|TLS 1.3 / TCP| BT
+```
+
+Both devices run the same app. There is no dedicated server machine: an Airpeer instance can act as a sender or receiver. The React interface handles file selection, device lists and transfer controls; Rust handles sockets, pairing, disk access and the actual transfer. Tauri IPC connects the two layers.
+
+### 2. Finding nearby devices
+
+On first launch, Airpeer creates a UUIDv4 and stores it in the app-data directory. This ID stays the same even if the device gets a different IP address later. Each instance also has a local TLS identity and runs an HTTPS transfer server on a dynamically assigned port.
+
+The discovery task sends small JSON announcements over UDP every four seconds. It uses both IPv4 multicast and subnet broadcast, so discovery has a second path when a network filters multicast.
+
+```mermaid
+flowchart TD
+    A[Airpeer starts] --> B[Load persistent device identity]
+    B --> C[Open UDP socket on port 47731]
+    C --> D[Send discovery beacon]
+    D --> E[Multicast: 239.255.77.31]
+    D --> F[Local subnet broadcast]
+    E --> G[Nearby Airpeer instance]
+    F --> G
+    G --> H[Validate beacon and update peer registry]
+    H --> I[React reads snapshot through Tauri IPC]
+    I --> J[Device appears in the list]
+```
+
+An announcement contains the device identity, display name, platform, protocol version and information needed to establish the transfer connection, including its certificate fingerprint and transfer port. The source IP comes from the received datagram, rather than an address claimed in the beacon.
+
+| Discovery setting | Value |
+| :--- | :--- |
+| UDP port | `47731` |
+| IPv4 multicast group | `239.255.77.31` |
+| Announcement interval | 4 seconds |
+| Peer expiry | 16 seconds, checked on a 4-second sweep |
+| Maximum beacon size | 512 bytes |
+| Peer registry capacity | 256 |
+| UI snapshot interval | 2 seconds |
+
+The registry is keyed by device ID, so multicast and broadcast announcements do not create duplicate rows. If a laptop disconnects or closes the app, its entry eventually expires without needing an explicit goodbye packet.
+
+### 3. Pairing two devices
+
+Finding a device on the LAN does not mean it can be trusted. Before the first transfer, the sender needs the receiver's six-digit pairing code. Share that code directly with the intended sender or through a trusted channel.
+
+Airpeer uses SPAKE2, a password-authenticated key exchange, to establish a shared secret without sending the code itself as a plaintext password. The exchange is bound to the receiver's TLS certificate fingerprint, and both sides confirm the matching credential. Codes last ten minutes and allow up to twelve handshake attempts.
+
+```mermaid
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+    R-->>S: Discovery beacon with certificate fingerprint
+    Note over S,R: Share six-digit code through a trusted channel
+    S->>R: TLS 1.3 connection with certificate pinning
+    S->>R: SPAKE2 pairing message
+    R-->>S: SPAKE2 response
+    Note over S,R: Derive shared secret and confirm credentials
+    S->>R: Credential confirmation
+    R-->>S: Matching confirmation
+    opt Both devices agree to remember the pairing
+        Note over S,R: Store a separate derived pairing credential locally
+    end
+```
+
+For remembered devices, later sends use the saved high-entropy credential instead of asking for another six-digit code. A changed certificate fingerprint blocks the send. Remembering a device is not permission to write files automatically; the receiver still approves every transfer. Pairings can be revoked from **Paired devices**.
+
+### 4. Sending and receiving files
+
+Once the connection is authenticated, the sender submits an offer with the filenames and sizes. The receiver can decline or approve the offer and choose a destination. An approved offer returns an upload ticket used for the file streams.
+
 <!-- readme-gen:start:architecture -->
 ```mermaid
 sequenceDiagram
     participant S as Sender
     participant R as Receiver
-    R-->>S: Local UDP discovery beacon
-    S->>R: Pinned TLS 1.3 connection
-    S->>R: Prove pairing credential
-    R-->>S: Prove matching credential
-    S->>R: Encrypted file offer
-    R-->>S: Receiver approval and upload ticket
-    loop Up to 3 concurrent file streams
-        S->>R: Encrypted file data
-        R-->>S: Save confirmation
+    participant D as Receiver disk
+    S->>R: Authenticated file offer
+    R->>R: Show incoming request
+    alt Receiver declines
+        R-->>S: Reject offer
+    else Receiver approves
+        R-->>S: Upload ticket
+        loop Up to 3 concurrent file streams
+            S->>R: Stream file chunks over TLS
+            R->>D: Write temporary file
+            R->>R: Check received byte count
+            R->>D: Commit without overwriting
+            R-->>S: Save confirmation
+        end
     end
 ```
 <!-- readme-gen:end:architecture -->
 
-Airpeer uses **UDP multicast and subnet broadcast** for discovery, a **Rust / Tokio** backend for networking, and **Tauri IPC** to expose peer snapshots to the React interface. Files stream directly between devices over authenticated TLS 1.3 connections.
+The sender reads active files in 64 KiB chunks. The receiver writes the incoming stream to temporary files instead of buffering the whole upload in memory. Once the expected byte count matches, the file is committed without overwriting an existing file. Cancellation and failed uploads are handled with incomplete-file cleanup.
 
-The packaged app embeds its interface, fonts and icons. Internet access may still be required to install missing runtimes or fetch updates.
+| Transfer setting | Value |
+| :--- | :--- |
+| Files per batch | Up to 24 |
+| Concurrent file streams | Up to 3 |
+| Sender read chunk | 64 KiB |
+| Configured per-file limit | 1 TiB (not a tested throughput or size guarantee) |
+| Active batches per instance | One incoming and one outgoing |
+| Completed history | Up to 200 entries |
+
+The interface displays transfer progress, speed and estimated time remaining. Completed transfers appear in local history, where received file locations can be reopened. Android keeps received files in app storage until a copy is exported through History.
+
+### 5. Why it works without internet
+
+```mermaid
+flowchart LR
+    A[Sender] <-->|Local Wi-Fi or Ethernet| N[Local network]
+    N <-->|Local Wi-Fi or Ethernet| B[Receiver]
+    N -.- I[Internet not required]
+```
+
+A router or hotspot can connect two devices locally even when it has no internet access. Airpeer sends its discovery packets and file data over that local connection. It does not upload the files to a remote server or depend on a cloud service to locate the receiver.
+
+| Network setup | Expected behavior |
+| :--- | :--- |
+| Same Wi-Fi, with or without internet | Supported if peers can reach each other |
+| Shared Ethernet LAN | Supported |
+| Mobile hotspot with mobile data disabled | Possible if the hotspot permits peer communication |
+| Separate remote networks | Not supported by the current LAN protocol |
+| Bluetooth only / no local network | Not supported |
+
+Airpeer is not a multi-hop mesh network or a Wi-Fi Direct implementation. A working network path between the devices is still required. Guest Wi-Fi, client isolation and firewalls can block discovery or transfers.
+
+The packaged app embeds its interface, fonts and icons. Internet access may still be needed to install runtimes, download the app or fetch updates.
 
 ### Security model
 
-File names and contents are protected inside the authenticated connection. Discovery metadata (device names, addresses and certificate fingerprints) remains visible on the LAN, and traffic timing and volume may be observable. Verify the first pairing code directly with the intended receiver. Local keys, history and files rely on OS per-user storage protections.
+TLS 1.3 protects file names and contents in transit, while certificate pinning and pairing help authenticate the connection. Discovery packets are not encrypted: device names, addresses and fingerprints remain visible to nearby systems. Traffic timing and volume may also be observable.
+
+The pairing code must be verified with the intended receiver. Local keys, saved pairings, history and files rely on OS per-user storage protections. Airpeer cannot protect files against an already compromised endpoint. This is a side project, not an independently audited security product.
 
 ## Development
 
@@ -142,6 +274,34 @@ For a cross-machine check, use two desktops, ideally with different operating sy
 
 ## Technical reference
 
+The following sections are for anyone who wants to dig into the implementation or contribute.
+
+<details>
+<summary><strong>Transfer API and source layout</strong></summary>
+
+Each instance exposes an internal HTTPS API through Axum. These routes are part of the peer protocol, not a public cloud API.
+
+| Method | Route | Purpose |
+| :--- | :--- | :--- |
+| POST | `/v2/pair` | Pairing exchange |
+| POST | `/v2/offer` | Submit a file offer |
+| DELETE | `/v2/offer/{challenge}` | Cancel an offer |
+| PUT | `/v2/upload/{ticket}` | Single-file upload |
+| PUT | `/v2/upload/{ticket}/{index}` | Batch item upload |
+| GET | Upload routes | Retrieve transfer receipts |
+
+| Source | Responsibility |
+| :--- | :--- |
+| `src/main.tsx` | React interface and native command invocation |
+| `src-tauri/src/identity.rs` | Persistent device ID |
+| `src-tauri/src/discovery/` | Discovery protocol, socket task and peer registry |
+| `src-tauri/src/transfer/mod.rs` | Transfer service and routing |
+| `src-tauri/src/transfer/pair.rs` | Pairing and credential exchange |
+| `src-tauri/src/transfer/tls.rs` | TLS identity and certificate pinning |
+| `scripts/release.ps1` | Local signed release builds |
+
+</details>
+
 <details>
 <summary><strong>Discovery protocol and peer lifecycle</strong></summary>
 
@@ -187,16 +347,23 @@ Install the signed x64 Windows setup package once. When you close the app, Airpe
 
 The Windows release workflow publishes a signed NSIS installer and a Tauri-compatible `latest.json` on app-code pushes to `main`. Website-only changes do not trigger it. Automatic downloads require the GitHub Releases feed to be publicly readable. Portable and older private-channel builds need a one-time installation of the new setup package.
 
-Configure the Actions secret `TAURI_SIGNING_PRIVATE_KEY` and variable `AIRMESH_UPDATER_PUBLIC_KEY` from the existing signing pair. A protected key also requires the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key outside the repository. To build a signed installer locally, run `./scripts/release.ps1 -Version 0.1.7 -Repository CoderZ90/p2p-light`. The script also accepts the existing key pair in the local AirMeshReleaseSigning folder.
+Configure the Actions secret `TAURI_SIGNING_PRIVATE_KEY` and variable `AIRMESH_UPDATER_PUBLIC_KEY` from the existing signing pair. A protected key also requires the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key outside the repository. To build a signed installer locally, run `./scripts/release.ps1 -Version 0.1.7 -Repository CoderZ90/p2p-light`. The script also accepts the existing key pair in the local AirMeshReleaseSigning folder. The updater public key and release signatures can be published; the signing private key and its password must stay secret.
 </details>
+
+## Contributing
+
+If you run into a discovery or transfer issue, open an issue with your OS, app version, network setup and steps to reproduce it. Please remove pairing codes, private keys and personal file paths from any logs you share.
+
+PRs are welcome, especially for cross-platform testing, networking edge cases and bug fixes.
 
 ---
 
 <div align="center">
-    
-**Disclaimer:**
-Lol this was my first time coding something with AI and it was fun though learned a lot of things (didnt vibecode it XD.. learned everything on the way because i like knowing how computers work and trying different things)
 
-**And Yes AI was used in the development of this project ( :D well i had tokens left so why not its just a side project made for myself but feel free to contribute and star the repo if you liked it.**
+**A little note from me**
+
+This was my first time building a project with AI helping me along the way, and it was honestly pretty fun :D and Yes it isnt made to replace any product or softwares i made it during weekends in my free time.
+
+I used it while working through the networking and Rust parts, but I also wanted to understand what was happening underneath instead of just getting something that worked. I ended up learning a lot about UDP, TLS, pairing and how files actually move between computers.Yes, AI was used in developing Airpeer. This started as a small side project for myself, but feel free to try it, contribute, or leave a star if you like it!
 
 </div>
