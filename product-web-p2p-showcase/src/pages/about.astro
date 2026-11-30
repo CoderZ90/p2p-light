@@ -12,12 +12,16 @@ import { ArrowUpRight, Network } from 'lucide-react';
             <Network />
             <h1>About Airpeer.</h1>
             <p>
-                Airpeer was previously called AirMesh. A file on your laptop should be within reach of the phone beside
-                it. Airpeer connects the two over the network they already
-                share.
+                Airpeer is an open-source, cross-platform file-sharing
+                application that allows nearby devices to discover and securely
+                exchange files over a local network without requiring an
+                internet connection or cloud server.
             </p>
         </div>
-        <figure class="brand-cover" aria-label="Airpeer"><img src="/assets/mark.svg" width="88" height="88" alt=""/><strong>Airpeer</strong></figure>
+        <figure class="brand-cover" aria-label="Airpeer">
+            <img src="/assets/mark.svg" width="88" height="88" alt="" />
+            <strong>Airpeer</strong>
+        </figure>
     </section>
     <section class="essay">
         <h2>Built for nearby devices.</h2>
@@ -55,7 +59,21 @@ import { ArrowUpRight, Network } from 'lucide-react';
 </Showcase>
 
 <style>
-    .brand-cover { display: flex; gap: 16px; align-items: center; justify-content: center; border-radius: 28px; padding: 48px 16px; background: var(--surface); }
-    .brand-cover img { width: clamp(48px, 7vw, 88px); height: auto; }
-    .brand-cover strong { font-size: clamp(48px, 7vw, 88px); letter-spacing: -.04em; }
+    .brand-cover {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 28px;
+        padding: 48px 16px;
+        background: var(--surface);
+    }
+    .brand-cover img {
+        width: clamp(48px, 7vw, 88px);
+        height: auto;
+    }
+    .brand-cover strong {
+        font-size: clamp(48px, 7vw, 88px);
+        letter-spacing: -0.04em;
+    }
 </style>
