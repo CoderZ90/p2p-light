@@ -34,18 +34,15 @@ $overlay = @{
     plugins = @{
         updater = @{
             pubkey = $publicKey.Trim()
+            requireSignedVersion = $true
+            endpoints = @("https://github.com/$Repository/releases/latest/download/latest.json")
             windows = @{ installMode = 'passive' }
         }
-        airmeshUpdates = @{ repository = $Repository }
     }
 }
 
 if ($Publish) {
     $null = Get-Command gh
-    $visibility = & gh repo view $Repository --json visibility --jq .visibility
-    if ($LASTEXITCODE -ne 0 -or $visibility -ne 'PRIVATE') {
-        throw 'The private update repository must exist and GitHub CLI must have access.'
-    }
     $draft = & gh release view $tag --repo $Repository --json isDraft --jq .isDraft 2>$null
     if ($LASTEXITCODE -eq 0 -and $draft -ne 'true') {
         throw "Release $tag is already published. Choose a higher version."
@@ -73,6 +70,16 @@ try {
     $output = Join-Path $root "releases/$Version"
     New-Item -ItemType Directory -Force $output | Out-Null
     Copy-Item -LiteralPath (Join-Path $bundle $installer) -Destination $output
+    $manifest = Join-Path $output 'latest.json'
+    @{
+        version = $Version
+        platforms = @{
+            'windows-x86_64' = @{
+                signature = $signature
+                url = "https://github.com/$Repository/releases/download/$tag/$installer"
+            }
+        }
+    } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 -LiteralPath $manifest
     if ($Publish) {
         if ($draft -ne 'true') {
             $target = @()
@@ -82,22 +89,9 @@ try {
         }
         & gh release upload $tag (Join-Path $output $installer) --repo $Repository --clobber
         if ($LASTEXITCODE -ne 0) { throw 'GitHub could not upload the installer.' }
-        $asset = & gh api --paginate "repos/$Repository/releases" --jq ".[] | select(.draft and .tag_name == `"$tag`") | .assets[] | select(.name == `"$installer`") | .id"
-        if ($LASTEXITCODE -ne 0 -or $asset -notmatch '^\d+$') { throw 'GitHub did not return the installer asset ID.' }
-
-        $manifest = Join-Path $output 'latest.json'
-        @{
-            version = $Version
-            platforms = @{
-                'windows-x86_64' = @{
-                    signature = $signature
-                    url = "https://api.github.com/repos/$Repository/releases/assets/$asset"
-                }
-            }
-        } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 -LiteralPath $manifest
         & gh release upload $tag $manifest --repo $Repository --clobber
         if ($LASTEXITCODE -ne 0) { throw 'GitHub could not upload the update manifest.' }
-        & gh release edit $tag --repo $Repository --draft=false
+        & gh release edit $tag --repo $Repository --draft=false --latest
         if ($LASTEXITCODE -ne 0) { throw 'GitHub could not publish the release draft.' }
     }
     Copy-Item -LiteralPath (Join-Path $bundle "$installer.sig") -Destination $output

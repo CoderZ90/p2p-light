@@ -8,6 +8,7 @@ import {
 import { createRoot } from 'react-dom/client';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { UpdatePrompt } from './update-prompt';
 import { AccentPicker } from './accent';
 import { PairedDevices } from './paired-devices';
 import {
@@ -393,6 +394,7 @@ function App() {
                     </section>
                 </div>
             </main>
+            {isTauri() && !isAndroid && <UpdatePrompt busy={Boolean(selected || transfers?.sending || transfers?.receiving || transfers?.offer)} />}
             {selected && (
                 <SendTransfer
                     key={selected.id}

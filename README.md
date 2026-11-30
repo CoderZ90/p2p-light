@@ -181,26 +181,13 @@ Saved pairings, device keys, transfer history, and completed files rely on the o
 </details>
 
 <details>
-<summary><strong>Private Windows updates and release signing</strong></summary>
+<summary><strong>Signed Windows updates</strong></summary>
 
-The x64 Windows installer built by `scripts/release.ps1` checks the configured private GitHub repository after launch and every 30 minutes. It downloads only a newer release and verifies the installer with the bundled Tauri signing public key before running it. Windows closes AirMesh during installation. GitHub access is needed for updates. Local discovery works independently.
+Install the signed x64 Windows setup package once. AirMesh checks the repository's latest release at startup and every 30 minutes. When a newer signed installer is verified, choose **Close and update** or **Later**. Open AirMesh normally after installation. Pending and active transfers defer the prompt.
 
-Each tester installs the signed NSIS installer once, installs [GitHub CLI](https://cli.github.com/), and signs in using `gh auth login --hostname github.com --web` with a GitHub account that has access to the private repo. Restart AirMesh after installing GitHub CLI so it can find `gh.exe` on PATH. The updater reads the session from GitHub CLI at runtime. The installer contains no GitHub credential.
+The Windows release workflow publishes a signed NSIS installer and a Tauri-compatible `latest.json` on app-code pushes to `main`. Website-only changes do not trigger it. Automatic downloads require the GitHub Releases feed to be publicly readable. Portable and older private-channel builds need a one-time installation of the new setup package.
 
-#### Publishing
-
-Use one signing key for all releases in this update channel. On a Windows build machine, generate it once if it does not already exist.
-
-```powershell
-$keyFolder = Join-Path $env:LOCALAPPDATA 'AirMeshReleaseSigning'
-New-Item -ItemType Directory -Force $keyFolder
-npm run tauri -- signer generate --write-keys (Join-Path $keyFolder 'airmesh.key')
-```
-
-For GitHub Actions, set the private repo's Actions secret `TAURI_SIGNING_PRIVATE_KEY` to the private key contents, and the Actions variable `AIRMESH_UPDATER_PUBLIC_KEY` to the contents of `airmesh.key.pub`. If the key is password-protected, set the `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secret as well. Run **Release AirMesh for Windows** from the Actions tab with a new version or push a version tag such as `v0.1.2`. GitHub builds and publishes the signed installer and update manifest to the same private repository. Keep the private key backed up outside Git.
-
-To build locally with GitHub publishing permissions, run `./scripts/release.ps1 -Version 0.1.2 -Repository CoderZ90/p2p-light -Publish`. Omit `-Publish` to package and sign without uploading. Use a higher version for each published release. Existing portable `airmesh.exe` copies require the one-time installer migration.
-
+Configure the Actions secret `TAURI_SIGNING_PRIVATE_KEY` and variable `AIRMESH_UPDATER_PUBLIC_KEY` from the existing signing pair. A protected key also requires the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key outside the repository. To build a signed installer locally, run `./scripts/release.ps1 -Version 0.1.3 -Repository CoderZ90/p2p-light`. The script also accepts the existing key pair in the local AirMeshReleaseSigning folder.
 </details>
 
 ---

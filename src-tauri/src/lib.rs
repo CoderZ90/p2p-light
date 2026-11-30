@@ -345,6 +345,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .manage(Dropped::default())
+        .manage(updates::PendingUpdate::default())
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
@@ -432,14 +433,17 @@ pub fn run() {
                 discovery::run(state, device).await;
             });
             #[cfg(desktop)]
-            if app.config().plugins.0.contains_key("airmeshUpdates") {
+            if app.config().plugins.0.contains_key("updater") {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
-                updates::start(app.handle());
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(desktop)]
+            updates::check_update,
+            #[cfg(desktop)]
+            updates::install_update,
             discovery_snapshot,
             transfer_snapshot,
             share_device_code,

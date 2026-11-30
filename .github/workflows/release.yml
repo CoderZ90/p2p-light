@@ -2,14 +2,18 @@ name: Release AirMesh for Windows
 
 on:
     push:
-        tags:
-            - 'v*'
+        branches: [main]
+        paths:
+            - 'src/**'
+            - 'src-tauri/**'
+            - 'public/**'
+            - 'scripts/release.ps1'
+            - '.github/workflows/release.yml'
+            - 'package*.json'
+            - 'index.html'
+            - 'tsconfig.json'
+            - 'vite.config.ts'
     workflow_dispatch:
-        inputs:
-            version:
-                description: Windows release version, such as 0.1.1
-                required: true
-                type: string
 
 permissions:
     contents: write
@@ -20,6 +24,7 @@ concurrency:
 
 jobs:
     release:
+        if: github.ref == 'refs/heads/main'
         runs-on: windows-latest
         steps:
             - uses: actions/checkout@v5
@@ -28,17 +33,23 @@ jobs:
                   node-version: 24
                   cache: npm
             - run: npm ci
-            - name: Build and publish signed installer
+            - name: Build and publish a signed update
               shell: pwsh
               env:
-                  RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
                   UPDATE_REPOSITORY: ${{ github.repository }}
                   AIRMESH_UPDATER_PUBLIC_KEY: ${{ vars.AIRMESH_UPDATER_PUBLIC_KEY }}
                   TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
                   TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
                   GH_TOKEN: ${{ github.token }}
               run: |
-                  if (!$env:UPDATE_REPOSITORY -or !$env:TAURI_SIGNING_PRIVATE_KEY -or !$env:AIRMESH_UPDATER_PUBLIC_KEY -or !$env:GH_TOKEN) {
-                    throw 'Configure the AirMesh release variables and secrets before publishing.'
+                  if (!$env:TAURI_SIGNING_PRIVATE_KEY -or !$env:AIRMESH_UPDATER_PUBLIC_KEY) {
+                      throw 'Configure the AirMesh signing secret and public key variable first.'
                   }
-                  ./scripts/release.ps1 -Version ($env:RELEASE_VERSION -replace '^v', '') -Repository $env:UPDATE_REPOSITORY -Publish
+                  $tag = gh release view --repo $env:UPDATE_REPOSITORY --json tagName --jq .tagName
+                  if ($LASTEXITCODE -ne 0) { throw 'Could not read the latest published version.' }
+                  $previous = [version]($tag -replace '^v','')
+                  # The bootstrap installer is 0.1.3, newer than the historical test packages.
+                  $base = [version]'0.1.3'
+                  if ($previous -gt $base) { $base = $previous }
+                  $version = '{0}.{1}.{2}' -f $base.Major,$base.Minor,($base.Build + 1)
+                  ./scripts/release.ps1 -Version $version -Repository $env:UPDATE_REPOSITORY -Publish

@@ -7,3 +7,13 @@ src-tauri/gen/*
 !src-tauri/gen/android/
 .android-tools/
 
+
+# Local signing material and development credentials
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
