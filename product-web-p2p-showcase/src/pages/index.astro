@@ -138,7 +138,6 @@ const packages = [
 
 
 <script>
-    const windows = document.querySelector<HTMLAnchorElement>('[data-windows-release]');
     async function resolveWindowsInstaller(windows: HTMLAnchorElement) {
         const repository = 'CoderZ90/p2p-light';
         try {
@@ -159,5 +158,8 @@ const packages = [
             // The server-rendered link still opens GitHub's latest release.
         }
     }
-    if (windows) void resolveWindowsInstaller(windows);
+    document.addEventListener('astro:page-load', () => {
+        const windows = document.querySelector<HTMLAnchorElement>('[data-windows-release]');
+        if (windows) void resolveWindowsInstaller(windows);
+    });
 </script>
