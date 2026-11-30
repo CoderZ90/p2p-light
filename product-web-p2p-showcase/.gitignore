@@ -1,0 +1,4 @@
+.astro/
+.hallmark/shots/
+dist/
+node_modules/
