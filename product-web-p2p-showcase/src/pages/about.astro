@@ -1,0 +1,60 @@
+---
+import Showcase from '../layouts/Showcase.astro';
+import { ArrowUpRight, Network } from 'lucide-react';
+---
+
+<Showcase
+    title="About"
+    description="Why AirMesh transfers files over your local network and what stays on each device."
+>
+    <section class="about-lead">
+        <div class="page-head">
+            <Network />
+            <h1>About AirMesh.</h1>
+            <p>
+                A file on your laptop should be within reach of the phone beside
+                it. AirMesh connects the two over the network they already
+                share.
+            </p>
+        </div>
+        <figure>
+            <img
+                src="/assets/airmesh-cover.png"
+                alt="AirMesh, offline peer-to-peer file sharing"
+            />
+        </figure>
+    </section>
+    <section class="essay">
+        <h2>Built for nearby devices.</h2>
+        <div>
+            <p>
+                On a shared Wi-Fi network or a wired LAN, AirMesh discovers
+                other devices automatically. The sender chooses the files and
+                the receiver decides whether to accept them. A transfer can
+                finish even when the network has no internet connection.
+            </p>
+            <p>
+                The app keeps transfer history on the device. Its interface,
+                typefaces, and icons ship with the package, so opening the app
+                works offline too.
+            </p>
+            <a class="text-link" href="/technical/">
+                Explore the transfer protocol <ArrowUpRight />
+            </a>
+        </div>
+    </section>
+    <section class="essay">
+        <h2>Inside the project.</h2>
+        <div>
+            <p>
+                Rust and Tokio handle networking. Tauri connects that backend to
+                the React interface you see on screen. The source includes the
+                discovery protocol, pairing logic, and platform build
+                instructions.
+            </p>
+            <a class="text-link" href="https://github.com/CoderZ90/p2p-light">
+                Read the source on GitHub <ArrowUpRight />
+            </a>
+        </div>
+    </section>
+</Showcase>

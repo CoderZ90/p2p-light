@@ -1,0 +1,42 @@
+---
+import Showcase from '../layouts/Showcase.astro';
+import ProtocolDiagram from '../components/ProtocolDiagram.jsx';
+import { Route, ArrowUpRight } from 'lucide-react';
+---
+
+<Showcase
+    title="Technical details"
+    description="Follow a file transfer from local discovery through authenticated encryption to save confirmation."
+>
+    <section class="protocol-layout">
+        <div class="page-head">
+            <Route />
+            <h1>Inside a transfer.</h1>
+            <p>Select a stage to follow a file from discovery to disk.</p>
+        </div>
+        <ProtocolDiagram />
+    </section>
+    <section class="essay">
+        <h2>What the network can see.</h2>
+        <div>
+            <p>
+                Discovery exposes device names, addresses, and certificate
+                fingerprints on the LAN. TLS protects file names and contents
+                during transfer.
+            </p>
+            <p>Traffic timing and volume remain observable.</p>
+        </div>
+    </section>
+    <section class="essay">
+        <h2>After pairing.</h2>
+        <div>
+            <p>
+                Remembered peers can skip the code in the approved direction.
+                The receiver still approves each offer.
+            </p>
+            <a class="text-link" href="/docs/#pair">
+                First transfer guide <ArrowUpRight />
+            </a>
+        </div>
+    </section>
+</Showcase>
