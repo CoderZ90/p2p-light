@@ -1,6 +1,9 @@
 <div align="center">
 
-# Airpeer
+<img src="./cover.png" alt="cover-image" width="100%" />
+
+<br />
+
 <p align="center">
     <img
         src="src-tauri/icons/mark.svg"
@@ -9,6 +12,7 @@
     />
 </p>
 
+# Airpeer
 **Share files nearby. No internet required.**
 
 ![Rust](https://img.shields.io/badge/Rust-1f2937?style=flat-square&logo=rust&logoColor=white)
