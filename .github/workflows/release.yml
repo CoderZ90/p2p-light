@@ -1,4 +1,4 @@
-name: Release AirMesh for Windows
+name: Release Airpeer for Windows
 
 on:
     push:
@@ -43,7 +43,7 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
               run: |
                   if (!$env:TAURI_SIGNING_PRIVATE_KEY -or !$env:AIRMESH_UPDATER_PUBLIC_KEY) {
-                      throw 'Configure the AirMesh signing secret and public key variable first.'
+                      throw 'Configure the Airpeer signing secret and public key variable first.'
                   }
                   $tag = gh release view --repo $env:UPDATE_REPOSITORY --json tagName --jq .tagName
                   if ($LASTEXITCODE -ne 0) { throw 'Could not read the latest published version.' }

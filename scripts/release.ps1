@@ -17,7 +17,7 @@ $signingKey = $env:TAURI_SIGNING_PRIVATE_KEY
 $publicKey = $env:AIRMESH_UPDATER_PUBLIC_KEY
 if (!$signingKey -and !$publicKey) {
     if (!(Test-Path -LiteralPath $key) -or !(Test-Path -LiteralPath "$key.pub")) {
-        throw 'Generate the AirMesh signing key pair before packaging a release. See README.md.'
+        throw 'Generate the Airpeer signing key pair before packaging a release. See README.md.'
     }
     $signingKey = $key
     $publicKey = Get-Content -Raw -LiteralPath "$key.pub"
@@ -27,7 +27,7 @@ if (!$signingKey -or !$publicKey) {
 }
 
 $tag = "v$Version"
-$installer = "AirMesh_${Version}_x64-setup.exe"
+$installer = "Airpeer_${Version}_x64-setup.exe"
 $overlay = @{
     version = $Version
     bundle = @{ createUpdaterArtifacts = $true }
@@ -62,7 +62,7 @@ try {
         throw 'The release publisher requires the x64 Windows MSVC Rust toolchain.'
     }
     npm run tauri -- build --ci --bundles nsis --config $configPath
-    if ($LASTEXITCODE -ne 0) { throw 'AirMesh build or updater signing failed.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Airpeer build or updater signing failed.' }
 
     $bundle = Join-Path $root 'src-tauri/target/release/bundle/nsis'
     $signature = (Get-Content -Raw -LiteralPath (Join-Path $bundle "$installer.sig")).Trim()
@@ -84,7 +84,7 @@ try {
         if ($draft -ne 'true') {
             $target = @()
             if ($env:GITHUB_SHA) { $target = @('--target', $env:GITHUB_SHA) }
-            & gh release create $tag --repo $Repository --title "AirMesh $Version" --notes "AirMesh $Version" --draft @target
+            & gh release create $tag --repo $Repository --title "Airpeer $Version" --notes "Airpeer $Version" --draft @target
             if ($LASTEXITCODE -ne 0) { throw 'GitHub could not create the release draft.' }
         }
         & gh release upload $tag (Join-Path $output $installer) --repo $Repository --clobber
