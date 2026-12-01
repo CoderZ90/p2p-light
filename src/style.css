@@ -64,8 +64,6 @@
   --identity: #233d56;
   --on-identity: #e0f0ff;
   --identity-muted: #bfd6eb;
-  --secondary: #303b59;
-  --on-secondary: #d6deff;
 }
 :root[data-accent='ocean'][data-theme='light'] {
   --primary: #22598a;
@@ -73,8 +71,6 @@
   --identity: #d6eaff;
   --on-identity: #122f4a;
   --identity-muted: #3b556c;
-  --secondary: #dde3ff;
-  --on-secondary: #2e3b64;
 }
 :root[data-accent='sage'] {
   --primary: #b7dca8;
@@ -82,8 +78,6 @@
   --identity: #2e4430;
   --on-identity: #e7f4df;
   --identity-muted: #c0d7b8;
-  --secondary: #414832;
-  --on-secondary: #dee7c7;
 }
 :root[data-accent='sage'][data-theme='light'] {
   --primary: #416438;
@@ -91,8 +85,6 @@
   --identity: #e0eed6;
   --on-identity: #20351d;
   --identity-muted: #465d40;
-  --secondary: #e6ebd3;
-  --on-secondary: #3e462e;
 }
 :root[data-accent='peach'] {
   --primary: #ffbd9b;
@@ -100,8 +92,6 @@
   --identity: #54352b;
   --on-identity: #ffe5d6;
   --identity-muted: #efcbb9;
-  --secondary: #54363f;
-  --on-secondary: #ffd8e2;
 }
 :root[data-accent='peach'][data-theme='light'] {
   --primary: #8c4424;
@@ -109,8 +99,33 @@
   --identity: #ffdfcd;
   --on-identity: #472616;
   --identity-muted: #714a36;
-  --secondary: #f9dce4;
-  --on-secondary: #603642;
+}
+
+:root:is([data-accent='ocean'], [data-accent='sage'], [data-accent='peach']) {
+  --base: color-mix(in srgb, var(--identity) 36%, #090909);
+  --well: color-mix(in srgb, var(--identity) 47%, #090909);
+  --surface: color-mix(in srgb, var(--identity) 63%, #090909);
+  --row: color-mix(in srgb, var(--identity) 84%, #090909);
+  --ink: var(--on-identity);
+  --muted: var(--identity-muted);
+  --outline: color-mix(in srgb, var(--primary) 55%, var(--base));
+  --secondary: color-mix(in srgb, var(--primary) 15%, var(--identity));
+  --on-secondary: var(--on-identity);
+  --error: var(--primary);
+  --on-error: var(--on-primary);
+}
+
+:root[data-theme='light']:is(
+    [data-accent='ocean'],
+    [data-accent='sage'],
+    [data-accent='peach']
+  ) {
+  --base: color-mix(in srgb, var(--identity) 28%, white);
+  --well: color-mix(in srgb, var(--identity) 34%, white);
+  --surface: color-mix(in srgb, var(--identity) 56%, white);
+  --row: color-mix(in srgb, var(--identity) 86%, white);
+  --scrim: color-mix(in srgb, var(--ink) 46%, transparent);
+  --dialog-shadow: color-mix(in srgb, var(--ink) 24%, transparent);
 }
 
 body {
