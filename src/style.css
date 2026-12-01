@@ -1162,3 +1162,20 @@ code {
   .mesh-dialog .dialog-actions > button { min-height: 48px; }
   .mesh-dialog .pairings-list li > div { min-width: 0; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) {
+    animation: none;
+  }
+  ::view-transition-new(root) {
+    animation: reveal-theme 480ms ease-out both;
+    mix-blend-mode: normal;
+  }
+  @keyframes reveal-theme {
+    from {
+      clip-path: circle(0 at var(--theme-origin));
+    }
+    to {
+      clip-path: circle(150vmax at var(--theme-origin));
+    }
+  }
+}

@@ -6,6 +6,7 @@ import {
     useState,
 } from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { UpdatePrompt } from './update-prompt';
@@ -160,6 +161,17 @@ function App() {
                 });
     }, [theme]);
 
+    function selectTheme(next: typeof theme, button: HTMLButtonElement) {
+        if (next === theme) return;
+        if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            setTheme(next);
+            return;
+        }
+        const { left, top, width, height } = button.getBoundingClientRect();
+        document.documentElement.style.setProperty('--theme-origin', `${left + width / 2}px ${top + height / 2}px`);
+        document.startViewTransition(() => flushSync(() => setTheme(next)));
+    }
+
     const notify = useCallback((notice: Notice) => {
         const id = ++toastId.current;
         setToast({ ...notice, id });
@@ -204,7 +216,7 @@ function App() {
                             aria-label="Dark theme"
                             title="Dark theme"
                             aria-pressed={theme === 'dark'}
-                            onClick={() => setTheme('dark')}
+                            onClick={event => selectTheme('dark', event.currentTarget)}
                         >
                             <Symbol name="dark_mode" />
                         </button>
@@ -213,7 +225,7 @@ function App() {
                             aria-label="Light theme"
                             title="Light theme"
                             aria-pressed={theme === 'light'}
-                            onClick={() => setTheme('light')}
+                            onClick={event => selectTheme('light', event.currentTarget)}
                         >
                             <Symbol name="light_mode" />
                         </button>
