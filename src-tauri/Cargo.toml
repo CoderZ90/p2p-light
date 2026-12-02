@@ -3,6 +3,17 @@ name = "airpeer"
 version = "0.1.0"
 edition = "2021"
 
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+# Keep the cryptography used for bulk transfers optimized for throughput.
+[profile.release.package.ring]
+opt-level = 3
+
 [lib]
 name = "airmesh_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -15,9 +26,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tokio = { version = "1", features = ["net", "time", "macros", "sync", "fs", "io-util"] }
+tokio = { version = "1", features = ["net", "time", "macros", "sync", "fs", "io-util", "rt-multi-thread"] }
 tokio-util = { version = "0.7", features = ["io", "rt"] }
-axum = "0.8"
+axum = { version = "0.8", default-features = false, features = ["http1", "json"] }
 axum-server = { version = "0.9", default-features = false, features = ["tls-rustls-no-provider"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -36,5 +47,11 @@ tempfile = "3"
 
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-updater = "2"
 rfd = "0.17"
+
+# The Windows feed delivers signed NSIS executables directly.
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
+
+[target.'cfg(not(any(windows, target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
