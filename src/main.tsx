@@ -54,28 +54,44 @@ function useAirpeer() {
             return;
         }
         let closed = false;
+        let pending = false;
+        let previousSnapshot = '';
         let timer: ReturnType<typeof setTimeout>;
         async function refresh() {
+            if (pending || document.hidden) return;
+            pending = true;
             try {
                 const snapshot = await invoke<Snapshot>('discovery_snapshot');
                 if (!closed) {
-                    setData(snapshot);
+                    const serialized = JSON.stringify(snapshot);
+                    if (serialized !== previousSnapshot) {
+                        previousSnapshot = serialized;
+                        setData(snapshot);
+                    }
                     setProblem('');
                 }
             } catch (err) {
                 if (!closed) {
+                    previousSnapshot = '';
                     setProblem(
                         `Cannot read discovery status. Retrying. ${String(err)}`,
                     );
                     setData(null);
                 }
             } finally {
-                if (!closed) timer = setTimeout(refresh, 2000);
+                pending = false;
+                if (!closed && !document.hidden) timer = setTimeout(refresh, 2000);
             }
         }
+        function visibilityChanged() {
+            clearTimeout(timer);
+            void refresh();
+        }
+        document.addEventListener('visibilitychange', visibilityChanged);
         void refresh();
         return () => {
             closed = true;
+            document.removeEventListener('visibilitychange', visibilityChanged);
             clearTimeout(timer);
         };
     }, []);
