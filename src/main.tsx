@@ -11,6 +11,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { UpdatePrompt } from './update-prompt';
 import { AccentPicker } from './accent';
+import { DirectConnect } from './direct-connect';
 import { PairedDevices } from './paired-devices';
 import {
     DeviceCode,
@@ -146,7 +147,7 @@ function Symbol({
 
 function App() {
     const { data, transfers, rememberCode, problem } = useAirpeer();
-    const [selected, setSelected] = useState<Device | null>(null);
+    const [selected, setSelected] = useState<Pick<Device, 'id' | 'name' | 'transfer_batch'> | null>(null);
     const [view, setView] = useState<'devices' | 'history'>('devices');
     const [sentCount, setSentCount] = useState(0);
     const [toast, setToast] = useState<(Notice & { id: number }) | null>(null);
@@ -312,6 +313,7 @@ function App() {
                                 />
                             )}
                             {local?.transfer_port && <PairedDevices />}
+                            {local?.transfer_port && <DirectConnect connect={setSelected} />}
                         </div>
                         {transfers?.error && (
                             <p className="transfer-error" role="status">

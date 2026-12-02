@@ -71,7 +71,15 @@ Both devices can agree to remember a pairing. Future sends in that direction ski
 
 On Android, use **Choose files** to open the system picker. Received files stay in app storage until you use **Save a copy** in History. Allow local network access if prompted and keep both apps open during testing.
 
-> **Note:** Devices must be reachable on the same LAN. Wi-Fi client isolation or firewalls may prevent discovery or connections. Multi-file batches require the newer build on both desktops; single-file sends remain compatible with the preceding encrypted build.
+Automatic discovery works on a shared LAN. Wi-Fi client isolation and firewalls can prevent connections. Multi-file batches require a batch-capable build on both devices.
+
+### Transfer over a VPN
+
+On the receiver, open **VPN connection → Get my connection link**, select the IPv4 or IPv6 address assigned by the VPN, and copy the link. Send it to the sender through a trusted channel. On the sender, paste it into **VPN connection → Receiver’s connection link** and select **Continue to send**. Both devices need a build with this option.
+
+The link includes the receiver’s address, current TCP port, device ID, and certificate fingerprint. First-time pairing still requires the receiver’s six-digit code, and the receiver still approves incoming files. Get a fresh link after restarting the receiver or changing its VPN address.
+
+The VPN must route TCP from the sender to the receiver on the port shown in the link. This works with peer routes such as Tailscale, WireGuard, or Cloudflare Mesh. An outbound proxy or exit-only VPN alone does not provide that route. Airpeer follows the system routing table and contacts only the peer you select.
 
 ## How it works
 

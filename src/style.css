@@ -1353,3 +1353,19 @@ code {
     }
   }
 }
+.vpn-fields {
+  display: grid;
+  gap: 12px;
+  margin-block: 16px;
+}
+.vpn-fields label { display: grid; gap: 6px; }
+.vpn-fields :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  background: var(--well);
+  color: var(--ink);
+}
+.vpn-fields :is(input, select):focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
