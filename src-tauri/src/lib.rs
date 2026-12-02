@@ -445,6 +445,8 @@ pub fn run() {
             #[cfg(desktop)]
             updates::install_update,
             discovery_snapshot,
+            discovery::direct::connection_links,
+            discovery::direct::open_connection_link,
             transfer_snapshot,
             share_device_code,
             transfer_history,

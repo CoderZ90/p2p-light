@@ -1,4 +1,5 @@
 pub mod protocol;
+pub mod direct;
 mod registry;
 
 use protocol::{Device, MAX_BYTES};
@@ -112,6 +113,7 @@ mod tests {
 
 #[derive(Default)]
 pub struct State {
+    direct: Option<(uuid::Uuid, TransferPeer)>,
     local: Option<Device>,
     error: Option<String>,
     active: bool,
@@ -127,6 +129,7 @@ pub struct Snapshot {
     peers: Vec<Peer>,
 }
 
+#[derive(Clone)]
 pub struct TransferPeer {
     pub id: uuid::Uuid,
     pub name: String,
@@ -140,6 +143,9 @@ impl State {
         let local = self.local.as_ref()?;
         if local.id == id {
             return None;
+        }
+        if let Some((_, peer)) = self.direct.as_ref().filter(|(handle, _)| *handle == id) {
+            return Some((local.clone(), peer.clone()));
         }
         let peer = self.registry.find(id)?;
         let port = peer.device.transfer_port?;
