@@ -784,7 +784,9 @@ code {
   box-shadow: 0 6px 18px color-mix(in srgb, var(--base) 52%, transparent);
   animation: arrive 300ms var(--spring);
 }
-.toast:has(.folder-action) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.toast:has(.folder-action) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
 .toast p {
   overflow-wrap: anywhere;
 }
@@ -805,11 +807,17 @@ code {
   background: var(--surface);
 }
 @media (max-width: 540px) {
-  .history-entry, .history-entry:has(.folder-action) {
+  .history-entry,
+  .history-entry:has(.folder-action) {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .history-entry:has(.folder-action) .history-meta { grid-column: 2; }
-  .history-entry .folder-action { grid-column: 1; grid-row: 2; }
+  .history-entry:has(.folder-action) .history-meta {
+    grid-column: 2;
+  }
+  .history-entry .folder-action {
+    grid-column: 1;
+    grid-row: 2;
+  }
   .history-meta {
     grid-column: 2;
     flex-direction: row;
@@ -993,8 +1001,13 @@ code {
   }
 }
 
-.send-form, .transfer-meter { display: grid; gap: 10px; }
-.code-label, .transfer-progress-actions {
+.send-form,
+.transfer-meter {
+  display: grid;
+  gap: 10px;
+}
+.code-label,
+.transfer-progress-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1009,11 +1022,24 @@ code {
   cursor: pointer;
   font-weight: 620;
 }
-.paste-code:hover { background: var(--row); }
-.code-entry { position: relative; padding: 6px 8px; outline: 0; }
-.code-entry .code-digit:not(.filled) { background: var(--well); box-shadow: inset 0 0 0 1px var(--outline); }
-.code-entry:focus-within .code-digit.next-digit { background: var(--row); }
-.code-entry:has(input:focus-visible) .code-digit:last-child.filled { background: var(--secondary); }
+.paste-code:hover {
+  background: var(--row);
+}
+.code-entry {
+  position: relative;
+  padding: 6px 8px;
+  outline: 0;
+}
+.code-entry .code-digit:not(.filled) {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--outline);
+}
+.code-entry:focus-within .code-digit.next-digit {
+  background: var(--row);
+}
+.code-entry:has(input:focus-visible) .code-digit:last-child.filled {
+  background: var(--secondary);
+}
 .code-entry input {
   outline: 0;
   position: absolute;
@@ -1022,7 +1048,9 @@ code {
   opacity: 0;
   cursor: text;
 }
-.receive-panel { margin-bottom: 16px; }
+.receive-panel {
+  margin-bottom: 16px;
+}
 .transfer-meter progress {
   width: 100%;
   height: 12px;
@@ -1032,20 +1060,80 @@ code {
   background: var(--well);
   accent-color: var(--primary);
 }
-.transfer-meter progress::-webkit-progress-bar { background: var(--well); }
-.transfer-meter progress::-webkit-progress-value { background: var(--primary); border-radius: 100px; }
-.transfer-meter progress::-moz-progress-bar { background: var(--primary); border-radius: 100px; }
-.transfer-meter-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.transfer-meter progress::-webkit-progress-bar {
+  background: var(--well);
+}
+.transfer-meter progress::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 100px;
+}
+.transfer-meter progress::-moz-progress-bar {
+  background: var(--primary);
+  border-radius: 100px;
+}
+.transfer-meter-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 
-.identity-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.pairing-choice { display: flex; gap: 12px; align-items: flex-start; padding: 11px 13px; border-radius: 15px; background: var(--well); cursor: pointer; }
-.pairing-choice input { margin-top: 2px; width: 18px; height: 18px; flex: none; accent-color: var(--primary); }
-.pairing-choice small { display: block; margin-top: 2px; color: var(--muted); }
-.mesh-dialog .paired-status { display: flex; align-items: center; gap: 8px; padding: 10px 13px; border-radius: 100px; color: var(--on-identity); background: var(--identity); }
-.paired-status .symbol { font-size: 19px; }
-.pairings-list { display: grid; gap: 5px; }
-.pairings-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--well); border-radius: 15px; overflow-wrap: anywhere; }
-.pairings-list p { font-size: 13px; }
+.identity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pairing-choice {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 11px 13px;
+  border-radius: 15px;
+  background: var(--well);
+  cursor: pointer;
+}
+.pairing-choice input {
+  margin-top: 2px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--primary);
+}
+.pairing-choice small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.mesh-dialog .paired-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: 100px;
+  color: var(--on-identity);
+  background: var(--identity);
+}
+.paired-status .symbol {
+  font-size: 19px;
+}
+.pairings-list {
+  display: grid;
+  gap: 5px;
+}
+.pairings-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--well);
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+.pairings-list p {
+  font-size: 13px;
+}
 
 .drop-zone {
   display: flex;
@@ -1058,7 +1146,10 @@ code {
   border-radius: 24px;
   background: var(--well);
 }
-.drop-zone small { display: block; margin-top: 3px; }
+.drop-zone small {
+  display: block;
+  margin-top: 3px;
+}
 .drop-zone.drag-active {
   border-color: var(--primary);
   background: var(--identity);
@@ -1073,20 +1164,40 @@ code {
   padding: 0;
   list-style: none;
 }
-.batch-list > li, .batch-list button {
+.batch-list > li,
+.batch-list button {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
 }
-.batch-list > li { border-radius: 12px; background: var(--well); }
-.batch-list > li:not(:has(button)), .batch-list button { padding: 8px 12px; }
-.batch-list button { width: 100%; border-radius: inherit; text-align: start; cursor: pointer; }
-.batch-list button:hover, .batch-list button[aria-pressed="true"] { background: var(--row); }
-.batch-list span { overflow-wrap: anywhere; }
-.batch-list small { flex: none; }
-.folder-action, .toast .folder-action {
+.batch-list > li {
+  border-radius: 12px;
+  background: var(--well);
+}
+.batch-list > li:not(:has(button)),
+.batch-list button {
+  padding: 8px 12px;
+}
+.batch-list button {
+  width: 100%;
+  border-radius: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.batch-list button:hover,
+.batch-list button[aria-pressed='true'] {
+  background: var(--row);
+}
+.batch-list span {
+  overflow-wrap: anywhere;
+}
+.batch-list small {
+  flex: none;
+}
+.folder-action,
+.toast .folder-action {
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -1098,7 +1209,10 @@ code {
   background: var(--row);
   cursor: pointer;
 }
-.folder-action:hover, .toast .folder-action:hover { filter: brightness(1.13); }
+.folder-action:hover,
+.toast .folder-action:hover {
+  filter: brightness(1.13);
+}
 
 .mobile-picker {
   display: flex;
@@ -1109,14 +1223,30 @@ code {
   border-radius: 22px;
   background: var(--well);
 }
-.mobile-picker > button { flex: none; }
-.shell[data-platform="android"] :is(.transfer-button, .folder-action, .paste-code, .accent-trigger, .theme-button) {
+.mobile-picker > button {
+  flex: none;
+}
+.shell[data-platform='android']
+  :is(
+    .transfer-button,
+    .folder-action,
+    .paste-code,
+    .accent-trigger,
+    .theme-button
+  ) {
   min-height: 48px;
 }
 @media (max-width: 370px) {
-  .shell[data-platform="android"] { padding-inline: 12px; }
-  .shell[data-platform="android"] .toolbar { flex-wrap: wrap; gap: 8px; }
-  .shell[data-platform="android"] .identity-actions { grid-column: 1 / -1; }
+  .shell[data-platform='android'] {
+    padding-inline: 12px;
+  }
+  .shell[data-platform='android'] .toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .shell[data-platform='android'] .identity-actions {
+    grid-column: 1 / -1;
+  }
 }
 
 .history-batch {
@@ -1135,12 +1265,28 @@ code {
   border-radius: inherit;
   cursor: pointer;
 }
-.history-batch-summary::-webkit-details-marker { display: none; }
-.history-batch-summary:hover { background: color-mix(in srgb, var(--primary) 7%, transparent); }
-.history-batch-title { display: grid; overflow-wrap: anywhere; }
-.history-batch-title > span, .history-batch-files small { color: var(--muted); font-size: 13px; }
-.batch-chevron { color: var(--primary); transition: transform 200ms ease; }
-.history-batch details[open] .batch-chevron { transform: rotate(180deg); }
+.history-batch-summary::-webkit-details-marker {
+  display: none;
+}
+.history-batch-summary:hover {
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+}
+.history-batch-title {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.history-batch-title > span,
+.history-batch-files small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.batch-chevron {
+  color: var(--primary);
+  transition: transform 200ms ease;
+}
+.history-batch details[open] .batch-chevron {
+  transform: rotate(180deg);
+}
 .history-batch-files {
   display: grid;
   gap: 4px;
@@ -1157,8 +1303,14 @@ code {
   border-radius: 10px;
   background: var(--well);
 }
-.history-batch-files strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.history-batch-files small { flex: none; }
+.history-batch-files strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.history-batch-files small {
+  flex: none;
+}
 
 @media (max-width: 540px) {
   .history-batch-summary {
@@ -1170,12 +1322,19 @@ code {
     justify-content: flex-start;
     flex-wrap: wrap;
   }
-  .batch-chevron { grid-column: 3; grid-row: 1; }
+  .batch-chevron {
+    grid-column: 3;
+    grid-row: 1;
+  }
 }
 
 @media (max-width: 430px) {
-  .mesh-dialog .dialog-actions > button { min-height: 48px; }
-  .mesh-dialog .pairings-list li > div { min-width: 0; }
+  .mesh-dialog .dialog-actions > button {
+    min-height: 48px;
+  }
+  .mesh-dialog .pairings-list li > div {
+    min-width: 0;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-old(root) {
