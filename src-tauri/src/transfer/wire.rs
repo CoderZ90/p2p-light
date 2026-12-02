@@ -724,6 +724,20 @@ mod tests {
         .expect("receiver should see the offer")
     }
 
+    #[tokio::test]
+    #[ignore = "requires IPv4 and IPv6 loopback TCP"]
+    async fn direct_listener_checks_the_certificate_on_both_address_families() {
+        let receiver = Transfers::default();
+        let (port, pin) = receiver.listen("Receiver".into()).await.unwrap();
+        assert!(receiver.listens_on_ipv6());
+        for host in ["127.0.0.1", "[::1]"] {
+            let url = format!("https://{host}:{port}/");
+            let response = tls::client(&pin).unwrap().get(&url).send().await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            assert!(tls::client("00000000000000000000000000000000").unwrap().get(&url).send().await.is_err());
+        }
+    }
+
     #[test]
     fn rejects_path_like_filenames() {
         for name in [

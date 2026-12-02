@@ -20,11 +20,21 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+fn dual_stack_listener() -> std::io::Result<TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_only_v6(false)?;
+    socket.bind(&std::net::SocketAddr::from(([0u16; 8], 0)).into())?;
+    socket.listen(128)?;
+    Ok(socket.into())
+}
+
 #[derive(Clone, Default)]
 pub struct Transfers(Arc<Mutex<State>>);
 
 #[derive(Default)]
 struct State {
+    listens_on_ipv6: bool,
     fingerprint: Option<String>,
     pairing: pair::Pairing,
     local_name: String,
@@ -174,20 +184,27 @@ pub struct HistorySnapshot {
 }
 
 impl Transfers {
+    pub fn listens_on_ipv6(&self) -> bool {
+        self.0.lock().unwrap().listens_on_ipv6
+    }
+
     pub async fn listen(&self, local_name: String) -> Result<(u16, String), String> {
         let storage = self.0.lock().unwrap().storage.clone();
         let (fingerprint, tls) = tls::server(storage.as_deref())?;
-        let listener = TcpListener::bind(("0.0.0.0", 0)).map_err(|err| err.to_string())?;
+        let listener = dual_stack_listener().or_else(|_| TcpListener::bind(("0.0.0.0", 0)))
+            .map_err(|err| err.to_string())?;
         listener
             .set_nonblocking(true)
             .map_err(|err| err.to_string())?;
-        let port = listener.local_addr().map_err(|err| err.to_string())?.port();
+        let address = listener.local_addr().map_err(|err| err.to_string())?;
+        let port = address.port();
         let server =
             axum_server::from_tcp_rustls(listener, RustlsConfig::from_config(Arc::new(tls)))
                 .map_err(|err| err.to_string())?;
         {
             let mut state = self.0.lock().unwrap();
             state.fingerprint = Some(fingerprint.clone());
+            state.listens_on_ipv6 = address.is_ipv6();
             state.local_name = local_name;
         }
         let service = self.clone();
