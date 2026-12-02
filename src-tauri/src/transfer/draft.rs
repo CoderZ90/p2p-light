@@ -86,12 +86,15 @@ impl Draft {
         };
         if let Some(mime) = image_type.filter(|_| size <= 2 * 1024 * 1024) {
             let file = self.open().await?;
-            let mut data = Vec::new();
+            let mut data = Vec::with_capacity(size as usize);
             file.take(size)
                 .read_to_end(&mut data)
                 .await
                 .map_err(|err| err.to_string())?;
-            preview.image = Some(format!("data:{mime};base64,{}", STANDARD.encode(&data)));
+            let mut image = format!("data:{mime};base64,");
+            image.reserve_exact(data.len().div_ceil(3) * 4);
+            STANDARD.encode_string(&data, &mut image);
+            preview.image = Some(image);
         } else if matches!(extension.as_str(), "txt" | "md" | "log" | "csv" | "json") {
             let file = self.open().await?;
             let mut data = Vec::new();
@@ -129,6 +132,18 @@ impl Draft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn encodes_image_previews_with_the_mime_prefix_and_padding() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("example.webp");
+        tokio::fs::write(&path, [0xff, 0xee]).await.unwrap();
+        let draft = Draft::prepare(path, Uuid::new_v4()).await.unwrap();
+        assert_eq!(
+            draft.preview().await.unwrap().image.as_deref(),
+            Some("data:image/webp;base64,/+4=")
+        );
+    }
 
     #[tokio::test]
     async fn previews_text_and_rejects_a_replaced_file() {
