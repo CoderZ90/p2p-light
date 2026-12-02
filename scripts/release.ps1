@@ -91,6 +91,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'GitHub could not upload the installer.' }
         & gh release upload $tag $manifest --repo $Repository --clobber
         if ($LASTEXITCODE -ne 0) { throw 'GitHub could not upload the update manifest.' }
+        $android = Join-Path $root "product-web-p2p-showcase/public/downloads/Airpeer-Android-arm64-$Version.apk"
+        if (Test-Path -LiteralPath $android -PathType Leaf) {
+            & gh release upload $tag $android --repo $Repository --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'GitHub could not upload the matching Android APK.' }
+        }
         & gh release edit $tag --repo $Repository --draft=false --latest
         if ($LASTEXITCODE -ne 0) { throw 'GitHub could not publish the release draft.' }
     }
