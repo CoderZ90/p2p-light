@@ -11,11 +11,14 @@ pub struct PendingUpdate(Mutex<Option<Update>>);
 #[tauri::command]
 pub async fn check_update(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     pending: State<'_, PendingUpdate>,
 ) -> Result<Option<String>, String> {
     if !app.config().plugins.0.contains_key("updater") {
         return Ok(None);
     }
+    // The close handler destroys the window on an empty feed, timeout, or error.
+    window.hide().map_err(|e| e.to_string())?;
     let mut pending = pending.0.lock().await;
     *pending = None;
     let updater = app
@@ -33,6 +36,8 @@ pub async fn check_update(
     };
     let version = update.version.clone();
     *pending = Some(update);
+    window.show().map_err(|e| e.to_string())?;
+    let _ = window.set_focus();
     Ok(Some(version))
 }
 
