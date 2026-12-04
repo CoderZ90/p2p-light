@@ -71,7 +71,7 @@ try {
     New-Item -ItemType Directory -Force $output | Out-Null
     Copy-Item -LiteralPath (Join-Path $bundle $installer) -Destination $output
     $manifest = Join-Path $output 'latest.json'
-    @{
+    $feed = @{
         version = $Version
         platforms = @{
             'windows-x86_64' = @{
@@ -79,7 +79,17 @@ try {
                 url = "https://github.com/$Repository/releases/download/$tag/$installer"
             }
         }
-    } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 -LiteralPath $manifest
+    }
+    # Windows-only releases keep pointing Android clients at the last packaged APK.
+    $androidVersion = (Get-Content -Raw (Join-Path $root 'src-tauri/tauri.android.conf.json') | ConvertFrom-Json).version
+    $apkName = "Airpeer-Android-arm64-$androidVersion.apk"
+    $android = Join-Path $root "product-web-p2p-showcase/public/downloads/$apkName"
+    $feed.android = @{
+        version = $androidVersion
+        sha256 = (Get-FileHash -LiteralPath $android -Algorithm SHA256).Hash.ToLowerInvariant()
+        url = "https://github.com/$Repository/releases/download/v$androidVersion/$apkName"
+    }
+    $feed | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 -LiteralPath $manifest
     if ($Publish) {
         if ($draft -ne 'true') {
             $target = @()
@@ -91,8 +101,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'GitHub could not upload the installer.' }
         & gh release upload $tag $manifest --repo $Repository --clobber
         if ($LASTEXITCODE -ne 0) { throw 'GitHub could not upload the update manifest.' }
-        $android = Join-Path $root "product-web-p2p-showcase/public/downloads/Airpeer-Android-arm64-$Version.apk"
-        if (Test-Path -LiteralPath $android -PathType Leaf) {
+        if ($androidVersion -eq $Version) {
             & gh release upload $tag $android --repo $Repository --clobber
             if ($LASTEXITCODE -ne 0) { throw 'GitHub could not upload the matching Android APK.' }
         }
