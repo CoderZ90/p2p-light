@@ -117,6 +117,7 @@ fn usable(ip: IpAddr) -> bool {
 #[derive(Serialize)]
 pub struct ConnectionLink {
     address: IpAddr,
+    adapter: String,
     link: String,
 }
 
@@ -140,15 +141,18 @@ pub async fn connection_links(
         .map_err(|e| e.to_string())?
         .into_iter()
         .filter(|interface| interface.is_oper_up())
-        .map(|interface| interface.ip())
-        .filter(|ip| usable(*ip) && (ip.is_ipv4() || ipv6))
+        .filter_map(|interface| {
+            let address = interface.ip();
+            (usable(address) && (address.is_ipv4() || ipv6)).then_some((address, interface.name))
+        })
         .collect();
     addresses.sort_unstable();
     addresses.dedup();
     Ok(addresses
         .into_iter()
-        .map(|address| ConnectionLink {
+        .map(|(address, adapter)| ConnectionLink {
             address,
+            adapter,
             link: format!(
                 "{PREFIX}{}/{}/{pin}",
                 SocketAddr::new(address, port),
@@ -290,11 +294,16 @@ mod tests {
         server.abort();
     }
     #[test]
-    fn validates_pinned_vpn_destinations() {
+    fn validates_pinned_direct_destinations() {
         let local = Uuid::new_v4();
         let peer = Uuid::new_v4();
         let pin = "0123456789abcdef0123456789abcdef";
-        for endpoint in ["100.64.1.2:1234", "[fd00::2]:1234"] {
+        for endpoint in [
+            "169.254.23.42:1234",
+            "192.168.50.2:1234",
+            "100.64.1.2:1234",
+            "[fd00::2]:1234",
+        ] {
             let link = format!("{PREFIX}{endpoint}/{peer}/{pin}");
             assert_eq!(parse(&link, local).unwrap().address.to_string(), endpoint);
             assert!(parse(&link, peer).is_none());
