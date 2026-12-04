@@ -502,10 +502,10 @@ function Toast({
         if (paused) return;
         const timer = setTimeout(
             () => dismiss(toast.id),
-            toast.error ? 9500 : 5500,
+            toast.error || toast.history_id ? 9500 : 5500,
         );
         return () => clearTimeout(timer);
-    }, [dismiss, paused, toast.id, toast.error]);
+    }, [dismiss, paused, toast.id, toast.error, toast.history_id]);
     return (
         <div
             className={`toast ${toast.error ? 'toast-error' : ''}`}
@@ -516,7 +516,7 @@ function Toast({
         >
             <Symbol name={toast.error ? 'error' : 'check'} />
             <p role={toast.error ? 'alert' : 'status'}>{toast.text}</p>
-            {toast.history_id && <FolderAction historyId={toast.history_id} notify={notify} />}
+            {toast.history_id && <FolderAction historyId={toast.history_id} notify={notify} labeled />}
             <button
                 type="button"
                 onClick={() => dismiss(toast.id)}
