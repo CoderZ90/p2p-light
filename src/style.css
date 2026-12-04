@@ -661,17 +661,36 @@ code {
   display: none;
 }
 .view-switch {
-  display: inline-flex;
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-template-columns: repeat(2, 1fr);
   gap: 3px;
   margin-bottom: 16px;
   padding: 4px;
   border-radius: 100px;
   background: var(--surface);
 }
+.view-switch::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block: 4px;
+  inset-inline-start: 4px;
+  width: calc((100% - 11px) / 2);
+  border-radius: 100px 24px 24px 100px;
+  background: var(--identity);
+  transition: transform 300ms var(--spring), border-radius 280ms ease;
+}
+.view-switch:has(button:last-child[aria-current])::before {
+  transform: translateX(calc(100% + 3px));
+  border-radius: 24px 100px 100px 24px;
+}
 .view-switch button {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding-inline: 18px;
   border-radius: 100px;
@@ -679,12 +698,11 @@ code {
   font-weight: 630;
   color: var(--muted);
 }
-.view-switch button:hover {
+.view-switch button:hover:not([aria-current]) {
   background: var(--row);
   color: var(--ink);
 }
 .view-switch button[aria-current] {
-  background: var(--identity);
   color: var(--on-identity);
 }
 .transfer-button.device-id {
@@ -1360,6 +1378,45 @@ code {
     }
     to {
       clip-path: circle(150vmax at var(--theme-origin));
+    }
+  }
+  :is(.workspace:not([hidden]), .history) {
+    animation: section-enter 220ms ease-out both;
+  }
+  @keyframes section-enter {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+  @supports selector(:active-view-transition-type(airpeer-view)) {
+    :root:active-view-transition-type(airpeer-view) :is(.workspace:not([hidden]), .history) {
+      animation: none;
+      view-transition-name: airpeer-content;
+    }
+    :root:active-view-transition-type(airpeer-view)::view-transition-old(root) {
+      animation: none;
+      opacity: 0;
+    }
+    :root:active-view-transition-type(airpeer-view)::view-transition-new(root) {
+      animation: none;
+    }
+    :root:active-view-transition-type(airpeer-view)::view-transition-group(airpeer-content) {
+      animation-duration: 260ms;
+      overflow: clip;
+      border-radius: 24px;
+    }
+    ::view-transition-old(airpeer-content) {
+      animation: view-out 140ms ease-in both;
+    }
+    ::view-transition-new(airpeer-content) {
+      animation: view-in 260ms var(--spring) both;
+    }
+    :root:active-view-transition-type(back) {
+      --view-offset: -12px;
+    }
+    @keyframes view-out {
+      to { opacity: 0; transform: translateX(calc(-1 * var(--view-offset, 12px))) scale(.985); }
+    }
+    @keyframes view-in {
+      from { opacity: 0; transform: translateX(var(--view-offset, 12px)) scale(.985); }
     }
   }
 }
