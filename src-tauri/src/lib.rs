@@ -200,6 +200,18 @@ fn discard_draft(outgoing: tauri::State<'_, Outgoing>, draft_id: Uuid) {
 }
 
 #[tauri::command]
+fn remove_draft_file(
+    outgoing: tauri::State<'_, Outgoing>,
+    draft_id: Uuid,
+) -> Result<Vec<Preview>, String> {
+    let mut queue = outgoing.0.try_lock().map_err(|_| "A transfer is in progress.")?;
+    let index = queue.iter().position(|draft| draft.preview.id == draft_id)
+        .ok_or("That file is no longer in the send queue.")?;
+    queue.remove(index);
+    Ok(queue.iter().map(|draft| draft.preview.clone()).collect())
+}
+
+#[tauri::command]
 async fn file_preview(
     outgoing: tauri::State<'_, Outgoing>,
     draft_id: Uuid,
@@ -478,6 +490,7 @@ pub fn run() {
             cancel_send,
             cancel_receive,
             discard_draft,
+            remove_draft_file,
             #[cfg(desktop)]
             decide_transfer,
             #[cfg(target_os = "android")]
