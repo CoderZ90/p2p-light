@@ -77,9 +77,11 @@ Android 0.1.12 and later check the release feed when you return after leaving th
 
 Automatic discovery works on a shared LAN. Wi-Fi client isolation and firewalls can prevent connections. Multi-file batches require a batch-capable build on both devices.
 
-### Connect by IP on a LAN or VPN
+### Connect by IP over Ethernet, Wi-Fi, USB tethering, or a VPN
 
-Open **Direct connection** on the sender, enter the receiver’s IPv4 or IPv6 address, and choose **Continue to send**. To find the address, open **Direct connection → Show my addresses and link** on the receiver. Choose an address reachable from the sender.
+Open **Direct connection** on the sender, enter the receiver’s IPv4 or IPv6 address, and choose **Continue to send**. On the receiver, use **Show my addresses and link** to find the IP for the Ethernet, USB, Wi-Fi, or VPN adapter. After plugging in a cable, use **Refresh addresses** to rescan.
+
+For a wired transfer, connect both devices to the same Ethernet switch or router, connect two computers directly by Ethernet, or enable USB tethering on your Android phone while it is connected to the computer. With a direct Ethernet cable and no DHCP server, use the devices’ automatic IPv4 addresses if both start with 169.254. You can also assign 192.168.50.1 and 192.168.50.2 with subnet mask 255.255.255.0 on the Ethernet adapters if that subnet is free. A gateway is unnecessary on that link.
 
 Manual IP lookup requires this feature on both devices and TCP port 47732 on the receiver. Files use the separately advertised TCP transfer port. If lookup is blocked or the receiver runs a link-only version, share its connection link through a trusted channel and paste it into the same field.
 
