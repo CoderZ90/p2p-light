@@ -42,8 +42,14 @@ async fn lookup(endpoint: SocketAddr, local: Uuid) -> Result<TransferPeer, Strin
             .await?;
         Ok::<_, std::io::Error>(bytes)
     };
-    let bytes = timeout(Duration::from_secs(4), read).await.ok().and_then(Result::ok)
-        .ok_or("Could not reach Airpeer at this IP. Check the address and firewall, or use a connection link.")?;
+    let bytes = timeout(Duration::from_secs(4), read)
+        .await
+        .map_err(|_| "Connection timed out. Check the LAN or VPN route and TCP port 47732 on the receiver.")?
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::ConnectionRefused =>
+                "TCP port 47732 refused the connection. Open Airpeer on the receiver or paste its connection link.",
+            _ => "Could not read from the receiver. Check the IP address, network route, and firewall.",
+        })?;
     let device = protocol::decode(&bytes, local)
         .ok_or("This address did not return another Airpeer device.")?;
     Ok(TransferPeer {
@@ -60,6 +66,35 @@ async fn lookup(endpoint: SocketAddr, local: Uuid) -> Result<TransferPeer, Strin
             .ok_or("The receiver has no certificate fingerprint.")?,
         supports_batch: device.transfer_batch == Some(true),
     })
+}
+
+async fn check_transfer_endpoint(peer: &TransferPeer) -> Result<(), String> {
+    let result = crate::transfer::tls::client(&peer.fingerprint)?
+        .get(format!("https://{}/", peer.address))
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await;
+    let Err(error) = result else { return Ok(()) };
+    let mut cause: Option<&dyn std::error::Error> = Some(&error);
+    while let Some(detail) = cause {
+        if matches!(
+            detail.downcast_ref::<rustls::Error>(),
+            Some(rustls::Error::InvalidCertificate(
+                rustls::CertificateError::ApplicationVerificationFailure
+            ))
+        ) {
+            return Err("The receiver’s certificate does not match. Verify the device and get a fresh connection link.".into());
+        }
+        // Some TLS backends wrap the certificate error in an I/O error.
+        cause = match detail.downcast_ref::<std::io::Error>() {
+            Some(io) => io.get_ref().map(|inner| inner as &dyn std::error::Error),
+            None => detail.source(),
+        };
+    }
+    Err(format!(
+        "Could not open an encrypted connection on TCP port {}. Check the receiver’s firewall and get a fresh connection link.",
+        peer.address.port()
+    ))
 }
 
 const PREFIX: &str = "airpeer://";
@@ -181,6 +216,7 @@ pub async fn open_connection_link(
             .ok_or("Enter the receiver’s IPv4 or IPv6 address, or paste its Airpeer link.")?;
         lookup(SocketAddr::new(ip, LOOKUP_PORT), local).await?
     };
+    check_transfer_endpoint(&peer).await?;
     // A separate handle keeps LAN beacons and subsequent invites from redirecting this draft.
     let device = DirectDevice {
         id: Uuid::new_v4(),
@@ -194,6 +230,24 @@ pub async fn open_connection_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires loopback TCP"]
+    async fn diagnoses_a_certificate_mismatch() {
+        let receiver = Transfers::default();
+        let (port, fingerprint) = receiver.listen("Receiver".into()).await.unwrap();
+        let mut peer = TransferPeer {
+            id: Uuid::new_v4(),
+            name: "Receiver".into(),
+            address: SocketAddr::from(([127, 0, 0, 1], port)),
+            fingerprint,
+            supports_batch: true,
+        };
+        assert!(check_transfer_endpoint(&peer).await.is_ok());
+        peer.fingerprint = "0".repeat(32);
+        let message = check_transfer_endpoint(&peer).await.unwrap_err();
+        assert!(message.contains("certificate does not match"), "{message}");
+    }
 
     #[tokio::test]
     #[ignore = "requires IPv4 and IPv6 loopback TCP"]
