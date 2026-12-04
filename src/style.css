@@ -928,6 +928,9 @@ code {
   background: var(--scrim);
   animation: scrim-in 210ms ease-out;
 }
+.mesh-dialog[data-exiting]::backdrop {
+  animation: scrim-in 150ms ease-in reverse both;
+}
 .mesh-dialog h2 {
   font-size: 27px;
   line-height: 1.13;
@@ -985,9 +988,9 @@ code {
 
 @keyframes dialog-in {
   from {
-    transform: translateY(13px) scale(0.94);
+    transform: translateY(16px) scale(0.92, 0.96);
     opacity: 0;
-    border-radius: 42px;
+    border-radius: 48px;
   }
   to {
     transform: none;
