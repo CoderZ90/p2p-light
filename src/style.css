@@ -784,15 +784,6 @@ code {
   box-shadow: 0 6px 18px color-mix(in srgb, var(--base) 52%, transparent);
   animation: arrive 300ms var(--spring);
 }
-.toast:has(.folder-action) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-.toast .folder-action-labeled {
-  grid-column: 2;
-  grid-row: 2;
-  justify-self: start;
-  width: auto;
-}
 .toast:has(.folder-action-labeled) > button:last-child {
   grid-column: 3;
   grid-row: 1;
@@ -1222,6 +1213,15 @@ code {
 .folder-action:hover,
 .toast .folder-action:hover {
   filter: brightness(1.13);
+}
+.toast .folder-action-labeled {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+  width: auto;
+  padding-inline: 12px;
+  border-radius: 100px;
+  background: var(--well);
 }
 
 .mobile-picker {
