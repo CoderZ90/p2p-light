@@ -63,6 +63,20 @@ struct Selection {
     names: Vec<String>,
 }
 
+#[derive(Deserialize)]
+struct SharedCount {
+    count: usize,
+}
+
+#[tauri::command]
+pub async fn shared_file_count(app: AppHandle) -> Result<usize, String> {
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin_async::<SharedCount>("sharedCount", json!({}))
+        .await
+        .map(|result| result.count)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub async fn choose_file(
     app: AppHandle,
@@ -70,6 +84,7 @@ pub async fn choose_file(
     outgoing: tauri::State<'_, Outgoing>,
     peer_id: Uuid,
     draft_id: Option<Uuid>,
+    shared: Option<bool>,
 ) -> Result<Option<Vec<Preview>>, String> {
     let cache = app
         .path()
@@ -87,7 +102,11 @@ pub async fn choose_file(
     let selected: Selection = app
         .state::<PluginHandle<Wry>>()
         .run_mobile_plugin_async(
-            "choose",
+            if shared == Some(true) {
+                "takeShared"
+            } else {
+                "choose"
+            },
             json!({ "folder": selection.path(), "limit": crate::transfer::MAX_FILES }),
         )
         .await

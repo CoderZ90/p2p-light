@@ -462,6 +462,8 @@ pub fn run() {
             choose_file,
             #[cfg(target_os = "android")]
             android::choose_file,
+            #[cfg(target_os = "android")]
+            android::shared_file_count,
             #[cfg(desktop)]
             stage_dropped_files,
             file_preview,
