@@ -318,7 +318,10 @@ async fn decide_transfer(
     let offer = state
         .pending(offer_id)
         .ok_or("This transfer request has already expired.")?;
-    let dialog = rfd::AsyncFileDialog::new().set_parent(&window);
+    let mut dialog = rfd::AsyncFileDialog::new().set_parent(&window);
+    if let Some(folder) = state.last_saved_directory().filter(|path| path.is_absolute() && path.is_dir()) {
+        dialog = dialog.set_directory(folder);
+    }
     let location = if offer.files.len() > 1 {
         dialog
             .set_title("Choose where to save incoming files")
