@@ -75,7 +75,7 @@ export function AccentPicker() {
                         <button
                             type="button"
                             className="transfer-button"
-                            onClick={() => setOpen(false)}
+                            data-dialog-dismiss
                         >
                             Done
                         </button>
