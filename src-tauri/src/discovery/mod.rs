@@ -293,8 +293,12 @@ pub async fn run(shared: Shared, identity: Result<Device, String>) {
             return;
         }
     };
+    tokio::join!(direct::announce_by_ip(&beacon), run_lan(&shared, &local, &beacon));
+}
+
+async fn run_lan(shared: &Shared, local: &Device, beacon: &[u8]) {
     loop {
-        if let Err(err) = session(&shared, &local, &beacon).await {
+        if let Err(err) = session(shared, local, beacon).await {
             let mut state = shared.lock().await;
             state.error = Some(format!(
                 "Discovery unavailable ({err}). Retrying in four seconds."

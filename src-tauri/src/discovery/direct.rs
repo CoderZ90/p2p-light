@@ -1,8 +1,66 @@
+use super::protocol::{self, MAX_BYTES};
 use super::{Shared, TransferPeer};
 use crate::transfer::Transfers;
 use serde::Serialize;
 use std::net::{IpAddr, SocketAddr};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+    time::{timeout, Duration},
+};
 use uuid::Uuid;
+
+const LOOKUP_PORT: u16 = 47732;
+
+pub(super) async fn announce_by_ip(beacon: &[u8]) {
+    let result = match crate::net::listen(LOOKUP_PORT) {
+        Ok(socket) => serve_addresses(socket, beacon).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = result {
+        eprintln!("Manual IP discovery unavailable: {error}");
+    }
+}
+
+async fn serve_addresses(socket: std::net::TcpListener, beacon: &[u8]) -> std::io::Result<()> {
+    socket.set_nonblocking(true)?;
+    let listener = TcpListener::from_std(socket)?;
+    loop {
+        let (mut client, _) = listener.accept().await?;
+        // Same public metadata as LAN discovery; no codes or file data.
+        let _ = timeout(Duration::from_secs(1), client.write_all(beacon)).await;
+    }
+}
+
+async fn lookup(endpoint: SocketAddr, local: Uuid) -> Result<TransferPeer, String> {
+    let read = async {
+        let socket = TcpStream::connect(endpoint).await?;
+        let mut bytes = Vec::new();
+        socket
+            .take(MAX_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .await?;
+        Ok::<_, std::io::Error>(bytes)
+    };
+    let bytes = timeout(Duration::from_secs(4), read).await.ok().and_then(Result::ok)
+        .ok_or("Could not reach Airpeer at this IP. Check the address and firewall, or use a connection link.")?;
+    let device = protocol::decode(&bytes, local)
+        .ok_or("This address did not return another Airpeer device.")?;
+    Ok(TransferPeer {
+        id: device.id,
+        name: device.name,
+        address: SocketAddr::new(
+            endpoint.ip(),
+            device
+                .transfer_port
+                .ok_or("The receiver is unavailable for transfers.")?,
+        ),
+        fingerprint: device
+            .transfer_fingerprint
+            .ok_or("The receiver has no certificate fingerprint.")?,
+        supports_batch: device.transfer_batch == Some(true),
+    })
+}
 
 const PREFIX: &str = "airpeer://";
 
@@ -105,17 +163,31 @@ pub async fn open_connection_link(
     state: tauri::State<'_, Shared>,
     link: String,
 ) -> Result<DirectDevice, String> {
-    let mut state = state.lock().await;
-    let local = state.local.as_ref().ok_or("Device identity is loading.")?;
-    let peer =
-        parse(&link, local.id).ok_or("Paste a connection link from another Airpeer device.")?;
+    let local = state
+        .lock()
+        .await
+        .local
+        .as_ref()
+        .ok_or("Device identity is loading.")?
+        .id;
+    let input = link.trim();
+    let peer = if input.starts_with(PREFIX) {
+        parse(input, local).ok_or("Paste a connection link from another Airpeer device.")?
+    } else {
+        let ip = input
+            .parse::<IpAddr>()
+            .ok()
+            .filter(|ip| usable(*ip))
+            .ok_or("Enter the receiver’s IPv4 or IPv6 address, or paste its Airpeer link.")?;
+        lookup(SocketAddr::new(ip, LOOKUP_PORT), local).await?
+    };
     // A separate handle keeps LAN beacons and subsequent invites from redirecting this draft.
     let device = DirectDevice {
         id: Uuid::new_v4(),
         name: peer.name.clone(),
-        transfer_batch: true,
+        transfer_batch: peer.supports_batch,
     };
-    state.direct = Some((device.id, peer));
+    state.lock().await.direct = Some((device.id, peer));
     Ok(device)
 }
 
