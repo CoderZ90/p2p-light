@@ -36,7 +36,7 @@ function ConnectionDialog({ close, connect }: { close: () => void; connect: (pee
         try { connect(await invoke<DirectDevice>('open_connection_link', { link: input.trim() })); }
         catch (error) { setStatus(String(error)); setBusy(false); }
     }
-    return <Dialog titleId="vpn-title" onDismiss={() => { if (!busy) close(); }}>
+    return <Dialog titleId="vpn-title" onDismiss={close} dismissDisabled={busy}>
         <h2 id="vpn-title">Direct connection</h2>
         <p>Enter the receiver’s IP address or paste its Airpeer connection link.</p>
         <details>
@@ -61,7 +61,7 @@ function ConnectionDialog({ close, connect }: { close: () => void; connect: (pee
                 maxLength={200} placeholder="192.168.1.42" autoCapitalize="none" spellCheck={false} /></label></div>
             <p role="status" hidden={!status && !busy}>{busy ? 'Checking the receiver’s connection…' : status}</p>
             <div className="dialog-actions">
-                <button type="button" className="transfer-button subtle" disabled={busy} onClick={close}>Close</button>
+                <button type="button" className="transfer-button subtle" disabled={busy} data-dialog-dismiss>Close</button>
                 <button className="transfer-button" disabled={!input.trim() || busy}>{busy ? 'Connecting…' : 'Continue to send'}</button>
             </div>
         </form>
