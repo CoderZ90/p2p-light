@@ -194,6 +194,47 @@ pub async fn open_connection_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires IPv4 and IPv6 loopback TCP"]
+    async fn manual_lookup_uses_the_entered_address_and_advertised_transfer_port() {
+        let receiver = protocol::Device {
+            id: Uuid::new_v4(),
+            name: "Receiver".into(),
+            platform: "test".into(),
+            transfer_port: Some(45678),
+            transfer_fingerprint: Some("0123456789abcdef0123456789abcdef".into()),
+            transfer_batch: Some(true),
+        };
+        let beacon = protocol::encode(receiver.clone()).unwrap();
+        let socket = crate::net::listen(0).unwrap();
+        let port = socket.local_addr().unwrap().port();
+        let server = tokio::spawn(async move { serve_addresses(socket, &beacon).await });
+        for ip in ["127.0.0.1", "::1"] {
+            let endpoint = SocketAddr::new(ip.parse().unwrap(), port);
+            let peer = lookup(endpoint, Uuid::new_v4()).await.unwrap();
+            assert_eq!(peer.address, SocketAddr::new(endpoint.ip(), 45678));
+            assert_eq!(peer.id, receiver.id);
+            assert_eq!(
+                Some(&peer.fingerprint),
+                receiver.transfer_fingerprint.as_ref()
+            );
+            assert!(peer.supports_batch);
+            assert!(lookup(endpoint, receiver.id).await.is_err());
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires loopback TCP"]
+    async fn manual_lookup_rejects_an_oversized_response() {
+        let socket = crate::net::listen(0).unwrap();
+        let endpoint = SocketAddr::from(([127, 0, 0, 1], socket.local_addr().unwrap().port()));
+        let server =
+            tokio::spawn(async move { serve_addresses(socket, &[b'x'; MAX_BYTES + 1]).await });
+        assert!(lookup(endpoint, Uuid::new_v4()).await.is_err());
+        server.abort();
+    }
     #[test]
     fn validates_pinned_vpn_destinations() {
         let local = Uuid::new_v4();
