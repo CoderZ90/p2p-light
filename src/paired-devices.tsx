@@ -62,7 +62,7 @@ function Pairings({ close }: { close: () => void }) {
                 })}
             </ul>}
             {error && <p role="alert" className="transfer-error">{error}</p>}
-            <div className="dialog-actions"><button type="button" className="transfer-button" onClick={close}>Done</button></div>
+            <div className="dialog-actions"><button type="button" className="transfer-button" data-dialog-dismiss>Done</button></div>
         </Dialog>
     );
 }
