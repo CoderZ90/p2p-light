@@ -8,7 +8,7 @@ export const isAndroid = /Android/i.test(navigator.userAgent);
 
 type FileInfo = { filename: string; size: number };
 type Offer = { files: FileInfo[]; id: string; sender: string; filename: string; size: number; sender_verified: boolean; can_remember: boolean };
-export type Notice = { text: string; error?: boolean; history_id?: string | null };
+export type Notice = { text: string; error?: boolean; history_id?: string | null; receive_complete?: boolean };
 type Notify = (notice: Notice) => void;
 type Progress = {
     id: string; filename: string; peer: string; size: number; bytes: number;

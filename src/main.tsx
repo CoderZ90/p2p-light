@@ -9,10 +9,12 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { Volume2, VolumeX } from 'lucide-react';
 import { UpdatePrompt } from './update-prompt';
 import { AccentPicker } from './accent';
 import { DirectConnect } from './direct-connect';
 import { PairedDevices } from './paired-devices';
+import { useReceiveSound } from './receive-sound';
 import {
     DeviceCode,
     IncomingOffer,
@@ -228,12 +230,14 @@ function App() {
         setToast((current) => (current?.id === id ? null : current));
     }, []);
     const incomingNotice = transfers?.notice;
+    const { enabled: soundEnabled, play: playReceiveSound, toggle: toggleReceiveSound } = useReceiveSound();
     useEffect(() => {
         if (incomingNotice && incomingNotice.id !== lastNotice.current) {
             lastNotice.current = incomingNotice.id;
             notify(incomingNotice);
+            if (incomingNotice.receive_complete) void playReceiveSound();
         }
-    }, [incomingNotice, notify]);
+    }, [incomingNotice, notify, playReceiveSound]);
 
     const active = Boolean(data?.active && !problem);
     const peers = data?.peers ?? [];
@@ -254,6 +258,12 @@ function App() {
                 </div>
                 <div className="appearance">
                     <AccentPicker />
+                    <button type="button" className="transfer-button subtle"
+                        aria-label="Receive completion sound" aria-pressed={soundEnabled}
+                        title={soundEnabled ? 'Mute receive sound' : 'Unmute receive sound'}
+                        onClick={toggleReceiveSound}>
+                        {soundEnabled ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
+                    </button>
                     <div
                         className="theme-control"
                         role="group"
