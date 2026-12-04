@@ -332,7 +332,7 @@ type SendResult = 'sent' | 'canceled' | 'cancellation_unconfirmed' | { partial: 
 type TrustStatus = { mode: 'code' | 'remembered' | 'changed'; name: string | null };
 
 export function SendTransfer({
-    peer, ownCode, progress, close, onSent, notify,
+    peer, ownCode, progress, close, onSent, notify, sharedCount, onSharedUsed,
 }: {
     peer: { id: string; name: string; transfer_batch?: boolean };
     ownCode: string | null;
@@ -340,6 +340,8 @@ export function SendTransfer({
     close: () => void;
     onSent: () => void;
     notify: Notify;
+    sharedCount: number;
+    onSharedUsed: () => void;
 }) {
     const [code, setCode] = useState('');
     const [trust, setTrust] = useState<TrustStatus | null>(null);
@@ -430,7 +432,7 @@ export function SendTransfer({
         return () => { void listener.then(unlisten => unlisten(), () => undefined); };
     }, []);
 
-    async function choose(dropId?: string) {
+    async function choose(dropId?: string, shared = false) {
         if (staging.current) return;
         staging.current = true;
         setChoosing(true);
@@ -439,7 +441,7 @@ export function SendTransfer({
             const options = { peerId: peer.id, draftId: files[0]?.id ?? null };
             const queue = dropId
                 ? await invoke<Preview[]>('stage_dropped_files', { ...options, dropId })
-                : await invoke<Preview[] | null>('choose_file', options);
+                : await invoke<Preview[] | null>('choose_file', shared ? { ...options, shared } : options);
             if (queue?.length) {
                 setFiles(queue);
                 setSelectedId(queue[files.length]?.id ?? queue[0].id);
@@ -447,6 +449,7 @@ export function SendTransfer({
         } catch (error) {
             reportError(error);
         } finally {
+            if (shared) onSharedUsed();
             staging.current = false;
             setChoosing(false);
         }
@@ -570,6 +573,11 @@ export function SendTransfer({
                         </div>
                         <button type="button" className="transfer-button subtle"
                             disabled={choosing || !trust || trust.mode === 'changed'} onClick={() => void choose()}>{isAndroid && files.length > 0 ? 'Add files' : allowsBatch ? 'Choose files' : 'Choose file'}</button>
+                        {sharedCount > 0 && files.length === 0 && (
+                            <button type="button" className="transfer-button" disabled={choosing || !trust || trust.mode === 'changed' || (!allowsBatch && sharedCount > 1)}
+                                onClick={() => void choose(undefined, true)}>Use shared {sharedCount === 1 ? 'file' : 'files'}</button>
+                        )}
+                        {sharedCount > 1 && !allowsBatch && <p>This receiver supports one file at a time. Share a single file or update the receiver.</p>}
                     </div>
                     {files.length > 1 && <ul className="batch-list" aria-label="Files to send">
                         {files.map(file => <li key={file.id}>

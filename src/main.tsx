@@ -148,6 +148,26 @@ function Symbol({
 function App() {
     const { data, transfers, rememberCode, problem } = useAirpeer();
     const [selected, setSelected] = useState<Pick<Device, 'id' | 'name' | 'transfer_batch'> | null>(null);
+    const [sharedCount, setSharedCount] = useState(0);
+    useEffect(() => {
+        if (!isAndroid || !isTauri()) return;
+        let active = true;
+        function refreshSharedFiles() {
+            if (document.hidden) return;
+            void invoke<number>('shared_file_count').then(
+                count => { if (active) setSharedCount(count); },
+                console.warn,
+            );
+        }
+        refreshSharedFiles();
+        window.addEventListener('focus', refreshSharedFiles);
+        document.addEventListener('visibilitychange', refreshSharedFiles);
+        return () => {
+            active = false;
+            window.removeEventListener('focus', refreshSharedFiles);
+            document.removeEventListener('visibilitychange', refreshSharedFiles);
+        };
+    }, []);
     const [view, setView] = useState<'devices' | 'history'>('devices');
     const [sentCount, setSentCount] = useState(0);
     const [toast, setToast] = useState<(Notice & { id: number }) | null>(null);
@@ -264,6 +284,9 @@ function App() {
                     )}
                 </div>
 
+                {sharedCount > 0 && (
+                    <p role="status">{sharedCount} {sharedCount === 1 ? 'file' : 'files'} shared from Android. Choose a device or use Direct connection.</p>
+                )}
                 <nav className="view-switch" aria-label="Airpeer views">
                     <button
                         type="button"
@@ -429,6 +452,8 @@ function App() {
                 <SendTransfer
                     key={selected.id}
                     peer={selected}
+                    sharedCount={sharedCount}
+                    onSharedUsed={() => setSharedCount(0)}
                     ownCode={transfers?.code ?? null}
                     progress={transfers?.sending ?? null}
                     close={() => setSelected(null)}
