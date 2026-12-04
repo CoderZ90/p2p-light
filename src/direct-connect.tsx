@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Dialog } from './dialog';
 
-type Link = { address: string; link: string };
+type Link = { address: string; adapter: string; link: string };
 type DirectDevice = { id: string; name: string; transfer_batch: boolean };
 
 export function DirectConnect({ connect }: { connect: (peer: DirectDevice) => void }) {
@@ -16,16 +16,16 @@ export function DirectConnect({ connect }: { connect: (peer: DirectDevice) => vo
 function ConnectionDialog({ close, connect }: { close: () => void; connect: (peer: DirectDevice) => void }) {
     const [input, setInput] = useState('');
     const [links, setLinks] = useState<Link[]>([]);
-    const [address, setAddress] = useState('');
+    const [selection, setSelection] = useState(0);
     const [status, setStatus] = useState('');
     const [busy, setBusy] = useState(false);
-    const link = links.find(item => item.address === address)?.link;
+    const selected = links[selection];
 
     async function showLinks() {
         try {
             const available = await invoke<Link[]>('connection_links');
             setLinks(available);
-            setAddress(available[0]?.address ?? '');
+            setSelection(0);
             setStatus(available.length ? '' : 'Connect to a network and try again.');
         } catch (error) { setStatus(String(error)); }
     }
@@ -38,16 +38,23 @@ function ConnectionDialog({ close, connect }: { close: () => void; connect: (pee
     }
     return <Dialog titleId="vpn-title" onDismiss={() => { if (!busy) close(); }}>
         <h2 id="vpn-title">Direct connection</h2>
-        <p>Enter the receiver’s IP address on your local network or VPN. You can also paste an Airpeer connection link.</p>
-        {link ? <div className="vpn-fields">
-            <label>Your IP address<select value={address} onChange={e => { setAddress(e.target.value); setStatus(''); }}>
-                {links.map(item => <option key={item.address}>{item.address}</option>)}
+        <p>Enter the receiver’s IP address or paste its Airpeer connection link.</p>
+        <details>
+            <summary>Connect with a cable</summary>
+            <p>Connect both devices by Ethernet, or turn on USB tethering on your Android phone after plugging it in. Internet access is optional.</p>
+            <p>On the receiver, show the addresses below and choose the Ethernet or USB adapter. Enter that IP on the sender if the receiver does not appear under Nearby devices.</p>
+            <p>For a direct Ethernet cable, addresses starting with 169.254 can work. If neither device has an address, assign different IPv4 addresses on the same subnet.</p>
+        </details>
+        {selected ? <div className="vpn-fields">
+            <label>Your adapter and IP address<select value={selection} onChange={e => { setSelection(Number(e.target.value)); setStatus(''); }}>
+                {links.map((item, index) => <option key={JSON.stringify([item.address, item.adapter])} value={index}>{item.adapter} · {item.address}</option>)}
             </select></label>
-            <label>Your connection link<input value={link} readOnly onFocus={e => e.target.select()} /></label>
+            <label>Your connection link<input value={selected.link} readOnly onFocus={e => e.target.select()} /></label>
             <button className="transfer-button subtle" onClick={async () => {
-                try { await navigator.clipboard.writeText(link); setStatus('Link copied.'); }
+                try { await navigator.clipboard.writeText(selected.link); setStatus('Link copied.'); }
                 catch { setStatus('Select the link above and copy it.'); }
             }}>Copy link</button>
+            <button type="button" className="transfer-button subtle" onClick={showLinks}>Refresh addresses</button>
         </div> : <button className="transfer-button subtle" onClick={showLinks}>Show my addresses and link</button>}
         <form onSubmit={e => { e.preventDefault(); void send(); }}>
             <div className="vpn-fields"><label>Receiver’s IP address or link<input value={input} onChange={e => setInput(e.target.value)}
