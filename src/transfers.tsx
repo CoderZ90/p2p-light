@@ -13,6 +13,7 @@ type Notify = (notice: Notice) => void;
 type Progress = {
     id: string; filename: string; peer: string; size: number; bytes: number;
     bytes_per_second: number | null; remaining_seconds: number | null; started: boolean;
+    reconnecting?: boolean;
 };
 export type TransferSnapshot = {
     code: string | null;
@@ -526,7 +527,9 @@ export function SendTransfer({
                     {transfer?.started && <ProgressMeter transfer={transfer} label="Send progress" />}
                     <p role="status">{canceling
                         ? 'Canceling…'
-                        : !transfer
+                        : transfer?.reconnecting
+                          ? 'Connection interrupted. Reconnecting to the same device…'
+                          : !transfer
                           ? 'Contacting the receiver…'
                           : !transfer.started
                             ? 'Waiting for approval…'
