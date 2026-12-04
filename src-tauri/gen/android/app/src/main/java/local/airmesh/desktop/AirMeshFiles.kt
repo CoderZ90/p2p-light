@@ -16,6 +16,17 @@ import kotlin.concurrent.thread
 
 @TauriPlugin
 class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(activity) {
+    private val updater = AndroidUpdater(activity)
+
+    @Command
+    fun checkUpdate(invoke: Invoke) = updater.check(invoke)
+
+    @Command
+    fun prepareUpdate(invoke: Invoke) = updater.prepare(invoke)
+
+    @Command
+    fun launchUpdate(invoke: Invoke) = updater.launch(invoke)
+
     @Command
     fun choose(invoke: Invoke) {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {

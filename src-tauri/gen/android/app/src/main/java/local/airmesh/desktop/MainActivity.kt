@@ -48,4 +48,11 @@ class MainActivity : TauriActivity() {
         multicastLock = null
         super.onPause()
     }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            getSharedPreferences("updates", MODE_PRIVATE).edit().putBoolean("checkOnReturn", true).apply()
+        }
+    }
 }

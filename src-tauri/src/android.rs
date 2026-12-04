@@ -18,6 +18,47 @@ pub fn init() -> TauriPlugin<Wry> {
 }
 
 #[derive(Deserialize)]
+struct AvailableUpdate {
+    version: Option<String>,
+}
+
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin_async::<AvailableUpdate>("checkUpdate", json!({}))
+        .await
+        .map(|result| result.version)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn install_update(
+    app: AppHandle,
+    transfers: tauri::State<'_, Transfers>,
+    version: String,
+) -> Result<(), String> {
+    let plugin = app.state::<PluginHandle<Wry>>();
+    if transfers.is_busy() {
+        return Err("Finish the current transfer before updating.".into());
+    }
+    plugin
+        .run_mobile_plugin_async::<serde_json::Value>(
+            "prepareUpdate",
+            json!({ "version": version }),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    if transfers.is_busy() {
+        return Err("A transfer started. Finish it before updating.".into());
+    }
+    plugin
+        .run_mobile_plugin_async::<serde_json::Value>("launchUpdate", json!({}))
+        .await
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[derive(Deserialize)]
 struct Selection {
     names: Vec<String>,
 }

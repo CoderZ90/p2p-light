@@ -445,6 +445,10 @@ pub fn run() {
             updates::check_update,
             #[cfg(desktop)]
             updates::install_update,
+            #[cfg(target_os = "android")]
+            android::check_update,
+            #[cfg(target_os = "android")]
+            android::install_update,
             discovery_snapshot,
             discovery::direct::connection_links,
             discovery::direct::open_connection_link,

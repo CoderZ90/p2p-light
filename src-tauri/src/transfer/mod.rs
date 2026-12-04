@@ -212,7 +212,7 @@ impl Transfers {
         state.error = Some(error);
     }
 
-    #[cfg(desktop)]
+    #[cfg(any(desktop, target_os = "android"))]
     pub fn is_busy(&self) -> bool {
         let state = self.0.lock().unwrap();
         state.sending.is_some() || state.incoming.is_some()
