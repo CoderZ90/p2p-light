@@ -351,6 +351,11 @@ impl Transfers {
         }
     }
 
+    #[cfg(desktop)]
+    pub fn last_saved_directory(&self) -> Option<PathBuf> {
+        self.0.lock().unwrap().history.last_saved_directory()
+    }
+
     #[cfg(target_os = "android")]
     pub fn saved_file(&self, id: Uuid) -> Result<PathBuf, String> {
         self.0
