@@ -27,6 +27,7 @@ use uuid::Uuid;
 const OFFER_TIMEOUT: Duration = Duration::from_secs(90);
 pub(super) const START_TIMEOUT: Duration = Duration::from_secs(20);
 const CHUNK_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const RESUME_WINDOW: Duration = Duration::from_secs(120);
 pub(super) const FILE_LIMIT: u64 = 1 << 40;
 
 pub(super) async fn small_json<T: DeserializeOwned>(
@@ -83,6 +84,8 @@ pub(super) fn router(service: Transfers) -> Router {
             delete(cancel_offer).get(offer_outcome),
         )
         .route("/v2/upload/{ticket}", put(upload).get(batch_receipt))
+        .route("/v2/resume/{ticket}/{index}", put(super::resume::chunk).get(super::resume::offset)
+            .layer(DefaultBodyLimit::max(super::resume::CHUNK_SIZE)))
         .route(
             "/v2/upload/{ticket}/{index}",
             put(upload_index).get(upload_receipt),
@@ -280,7 +283,7 @@ async fn batch_receipt(
         .ok_or(StatusCode::NOT_FOUND)
 }
 
-async fn upload_receipt(
+pub(super) async fn upload_receipt(
     State(service): State<Transfers>,
     Path((ticket, index)): Path<(Uuid, usize)>,
 ) -> StatusCode {
@@ -324,7 +327,7 @@ async fn upload_file(
         let slot = batch
             .slots
             .get_mut(index)
-            .filter(|slot| slot.state == FileState::Waiting)
+            .filter(|slot| slot.state == FileState::Waiting && slot.checkpoint.is_none())
             .ok_or(StatusCode::FORBIDDEN)?;
         slot.state = FileState::Writing;
         batch.meter.start();
@@ -589,6 +592,8 @@ pub async fn send(
         let _ = accepted_ticket.set(ticket);
         job.status.meter.lock().unwrap().start();
         let client = &client;
+        let paired = saved.is_some();
+        let base = base.as_str();
         let mut transfers = futures_util::stream::iter((0..files.len()).map(|index| {
             let upload = if multiple {
                 format!("{base}/upload/{ticket}/{index}")
@@ -603,7 +608,15 @@ pub async fn send(
             async move {
                 (
                     index,
-                    send_part(client, upload, receipt, &files[index], job).await,
+                    if paired {
+                        let resume = format!("{base}/resume/{ticket}/{index}");
+                        match super::resume::send(client, &resume, &files[index], job).await {
+                            Ok(None) => send_part(client, upload, receipt, &files[index], job).await,
+                            result => result.map(|value| value.unwrap_or(false)),
+                        }
+                    } else {
+                        send_part(client, upload, receipt, &files[index], job).await
+                    },
                 )
             }
         }))

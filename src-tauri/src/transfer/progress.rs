@@ -7,6 +7,7 @@ pub(super) struct Meter {
     started: Option<Instant>,
     last_chunk: Option<Instant>,
     bytes: u64,
+    reconnecting: usize,
 }
 
 #[derive(Serialize)]
@@ -19,9 +20,17 @@ pub(super) struct Progress {
     bytes_per_second: Option<u64>,
     remaining_seconds: Option<u64>,
     started: bool,
+    reconnecting: bool,
 }
 
 impl Meter {
+    pub fn begin_reconnect(&mut self) {
+        self.reconnecting += 1;
+    }
+
+    pub fn end_reconnect(&mut self) {
+        self.reconnecting -= 1;
+    }
     pub fn start(&mut self) {
         self.started.get_or_insert_with(Instant::now);
     }
@@ -53,6 +62,7 @@ impl Meter {
             bytes_per_second: speed,
             remaining_seconds: speed.map(|rate| size.saturating_sub(self.bytes).div_ceil(rate)),
             started: self.started.is_some(),
+            reconnecting: self.reconnecting != 0,
         }
     }
 }
@@ -65,6 +75,7 @@ mod tests {
     fn estimates_remaining_time_and_omits_stalled_speed() {
         let now = Instant::now();
         let mut meter = Meter {
+            reconnecting: 0,
             started: Some(now - Duration::from_secs(2)),
             last_chunk: Some(now),
             bytes: 2_000,

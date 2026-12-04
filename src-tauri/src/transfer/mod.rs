@@ -3,6 +3,7 @@ mod draft;
 mod history;
 mod pair;
 mod progress;
+mod resume;
 pub(crate) mod tls;
 mod trust;
 mod wire;

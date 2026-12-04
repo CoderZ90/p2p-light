@@ -35,6 +35,7 @@ pub(super) enum FileState {
 pub(super) struct Slot {
     pub path: PathBuf,
     pub state: FileState,
+    pub checkpoint: Option<(tempfile::NamedTempFile, u64)>,
 }
 
 pub(super) struct Batch {
@@ -50,6 +51,11 @@ pub(super) struct Batch {
 
 impl Batch {
     pub fn new(offer: Offer, ticket: Uuid, paths: Vec<PathBuf>) -> Self {
+        let window = if offer.sender_verified {
+            wire::RESUME_WINDOW
+        } else {
+            wire::START_TIMEOUT
+        };
         Self {
             offer,
             ticket,
@@ -58,11 +64,12 @@ impl Batch {
                 .map(|path| Slot {
                     path,
                     state: FileState::Waiting,
+                    checkpoint: None,
                 })
                 .collect(),
             cancel: CancellationToken::new(),
             meter: Meter::default(),
-            deadline: Instant::now() + wire::START_TIMEOUT,
+            deadline: Instant::now() + window,
             last_saved_entry: None,
             error: None,
         }
@@ -161,7 +168,12 @@ impl State {
         .with_location(path);
         batch.last_saved_entry = entry.saved_directory.as_ref().map(|_| entry.id);
         batch.slots[index].state = FileState::Saved;
-        batch.deadline = Instant::now() + wire::START_TIMEOUT;
+        batch.deadline = Instant::now()
+            + if batch.offer.sender_verified {
+                wire::RESUME_WINDOW
+            } else {
+                wire::START_TIMEOUT
+            };
         self.history.record(entry);
         self.finish_batch();
     }
