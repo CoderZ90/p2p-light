@@ -713,6 +713,8 @@ export function FolderAction({ historyId, notify, filename, labeled = false }: {
 
 export function TransferHistory({ revision, notify }: { revision: string; notify: Notify }) {
     const [history, setHistory] = useState<History | null>(null);
+    const [search, setSearch] = useState('');
+    const [direction, setDirection] = useState('all');
     useEffect(() => {
         let active = true;
         invoke<History>('transfer_history').then(
@@ -731,12 +733,29 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
             active = false;
         };
     }, [revision]);
+    const query = search.trim().toLowerCase();
+    const matches = Array.from(historyGroups(history?.entries ?? []), ([key, files]) => ({
+        key,
+        files: files.filter(file => (direction === 'all' || file.direction === direction) &&
+            [file.filename, file.from, file.to].some(value => value.toLowerCase().includes(query))),
+    })).filter(group => group.files.length > 0);
 
     return (
         <section className="nearby history" aria-labelledby="history-heading">
             <div className="section-head">
                 <h2 id="history-heading">Completed transfers</h2>
             </div>
+            {history && history.entries.length > 0 && (
+                <div className="vpn-fields history-filters" role="search" aria-label="Transfer history">
+                    <label>Search history<input type="search" value={search}
+                        placeholder="File or device name" onChange={event => setSearch(event.target.value)} /></label>
+                    <label>Direction<select value={direction} onChange={event => setDirection(event.target.value)}>
+                        <option value="all">All transfers</option>
+                        <option value="sent">Sent</option>
+                        <option value="received">Received</option>
+                    </select></label>
+                </div>
+            )}
             {history?.error && (
                 <p className="transfer-error" role="alert">
                     {history.error}
@@ -753,12 +772,15 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
                     <p>Files you send or receive will appear here.</p>
                 </div>
             )}
-            {history && history.entries.length > 0 && (
+            {history && history.entries.length > 0 && matches.length === 0 && (
+                <p className="history-empty" role="status">No transfers match these filters.</p>
+            )}
+            {matches.length > 0 && (
                 <ul
                     className="peer-list history-list"
                     aria-label="Transfer history"
                 >
-                    {Array.from(historyGroups(history.entries), ([key, files]) => {
+                    {matches.map(({ key, files }) => {
                         const [entry] = files;
                         const route = `From ${entry.from} to ${entry.to}`;
                         if (files.length === 1) {
@@ -780,7 +802,7 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
                         const total = files.reduce((bytes, file) => bytes + file.size, 0);
                         return (
                             <li className="history-batch" key={key}>
-                                <details>
+                                <details open={query ? true : undefined}>
                                     <summary className="history-batch-summary">
                                         <HistoryDirection direction={entry.direction} />
                                         <span className="history-batch-title">
