@@ -52,7 +52,7 @@ function ConnectionDialog({ close, connect }: { close: () => void; connect: (pee
         <form onSubmit={e => { e.preventDefault(); void send(); }}>
             <div className="vpn-fields"><label>Receiver’s IP address or link<input value={input} onChange={e => setInput(e.target.value)}
                 maxLength={200} placeholder="192.168.1.42" autoCapitalize="none" spellCheck={false} /></label></div>
-            {status && <p role="status">{status}</p>}
+            <p role="status" hidden={!status && !busy}>{busy ? 'Checking the receiver’s connection…' : status}</p>
             <div className="dialog-actions">
                 <button type="button" className="transfer-button subtle" disabled={busy} onClick={close}>Close</button>
                 <button className="transfer-button" disabled={!input.trim() || busy}>{busy ? 'Connecting…' : 'Continue to send'}</button>
