@@ -683,18 +683,30 @@ function HistoryDirection({ direction }: { direction: Entry['direction'] }) {
     </span>;
 }
 
-export function FolderAction({ historyId, notify, filename }: {
+export function FolderAction({ historyId, notify, filename, labeled = false }: {
     historyId: string;
     notify: Notify;
     filename?: string;
+    labeled?: boolean;
 }) {
+    const [opening, setOpening] = useState(false);
     const label = isAndroid ? 'Save a copy' : 'Open saved folder';
     const Icon = isAndroid ? Download : FolderOpen;
+    async function open() {
+        setOpening(true);
+        try {
+            await invoke('open_saved_folder', { historyId });
+        } catch (error) {
+            notify({ text: String(error), error: true });
+        } finally {
+            setOpening(false);
+        }
+    }
     return (
-        <button className="folder-action" type="button" title={label} aria-label={filename ? `${label} for ${filename}` : label}
-            onClick={() => void invoke('open_saved_folder', { historyId })
-                .catch(error => notify({ text: String(error), error: true }))}>
-            <Icon size={20} aria-hidden="true" />
+        <button className={labeled ? 'folder-action folder-action-labeled' : 'folder-action'} type="button"
+            title={label} aria-label={filename ? `${label} for ${filename}` : label}
+            disabled={opening} onClick={() => void open()}>
+            {labeled ? isAndroid ? label : 'Open folder' : <Icon size={20} aria-hidden="true" />}
         </button>
     );
 }
