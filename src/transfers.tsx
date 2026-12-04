@@ -464,6 +464,25 @@ export function SendTransfer({
         setDetails(null);
     }
 
+    async function removeSelected() {
+        if (!selected || staging.current || attempt) return;
+        staging.current = true;
+        setChoosing(true);
+        try {
+            const queue = await invoke<Preview[]>('remove_draft_file', { draftId: selected.id });
+            const index = files.findIndex(file => file.id === selected.id);
+            setFiles(queue);
+            setSelectedId(queue[Math.min(index, queue.length - 1)]?.id);
+            setDetails(null);
+            setFailure('');
+        } catch (error) {
+            reportError(error);
+        } finally {
+            staging.current = false;
+            setChoosing(false);
+        }
+    }
+
     function dismiss() {
         discard();
         close();
@@ -598,6 +617,9 @@ export function SendTransfer({
                             </div>
                             {preview.image && !imageError && <img src={preview.image} alt={`Preview of ${preview.filename}`} onError={() => setImageError(true)} />}
                             {preview.text !== null && <pre tabIndex={0}>{preview.text}{preview.truncated && '\n…'}</pre>}
+                            <button type="button" className="transfer-button subtle" disabled={choosing}
+                                aria-label={`Remove ${preview.filename} from the send queue`}
+                                onClick={() => void removeSelected()}>Remove file</button>
                         </div>
                     )}
                     {failure && <p className="transfer-error" role="alert">{failure}</p>}
