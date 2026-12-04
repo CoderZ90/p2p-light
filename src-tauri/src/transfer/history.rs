@@ -108,6 +108,11 @@ impl History {
         self.entries.clone()
     }
 
+    #[cfg(desktop)]
+    pub fn last_saved_directory(&self) -> Option<PathBuf> {
+        self.entries.iter().find_map(|entry| entry.saved_directory.clone())
+    }
+
     #[cfg(target_os = "android")]
     pub fn saved_file(&self, id: Uuid) -> Option<PathBuf> {
         let entry = self.entries.iter().find(|entry| entry.id == id)?;
