@@ -2,6 +2,7 @@ package local.airmesh.desktop
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -45,22 +46,60 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
             return
         }
 
+        val uris = data.clipData?.let { clip ->
+            (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        } ?: listOfNotNull(data.data)
+        copySelection(invoke, uris)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun sharedUris(intent: Intent): List<Uri> {
+        val streams = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return emptyList()
+        }
+        return streams.ifEmpty {
+            intent.clipData?.let { clip -> (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } }.orEmpty()
+        }
+    }
+
+    @Command
+    fun sharedCount(invoke: Invoke) {
+        activity.runOnUiThread {
+            val count = runCatching { sharedUris(activity.intent).size }.getOrDefault(0)
+            invoke.resolveObject(mapOf("count" to count))
+        }
+    }
+
+    @Command
+    fun takeShared(invoke: Invoke) {
+        activity.runOnUiThread {
+            try {
+                val uris = sharedUris(activity.intent)
+                if (uris.isEmpty()) throw IOException("Share files from another Android app first.")
+                copySelection(invoke, uris)
+                activity.intent = Intent(Intent.ACTION_MAIN)
+            } catch (_: Exception) {
+                invoke.reject("Could not read the Android share. Share the files again.")
+            }
+        }
+    }
+
+    private fun copySelection(invoke: Invoke, uris: List<Uri>) {
         thread(name = "airmesh-picker") {
             try {
                 val args = invoke.getArgs()
                 val limit = args.getInt("limit")
-                val clip = data.clipData
-                if (clip != null && clip.itemCount > limit) {
+                if (uris.size > limit) {
                     throw IOException("Choose up to $limit files at a time.")
-                }
-                val uris = if (clip != null) {
-                    (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
-                } else {
-                    listOfNotNull(data.data)
                 }
                 val folder = File(args.getString("folder"))
                 val resolver = activity.contentResolver
                 val names = uris.map { uri ->
+                    if (uri.scheme != "content" || uri.authority == activity.packageName + ".fileprovider") {
+                        throw IOException("Android did not provide a supported file URI.")
+                    }
                     val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                         ?: throw IOException("Android could not read a selected filename.")
