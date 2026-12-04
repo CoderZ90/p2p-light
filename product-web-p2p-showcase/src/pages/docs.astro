@@ -19,6 +19,7 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
         <aside aria-label="Documentation topics">
             <strong>On this page</strong>
             <a href="#setup">Getting connected</a>
+            <a href="#wired">Wired transfers without internet</a>
             <a href="#pair">Your first transfer</a>
             <a href="#history">Finding received files</a>
             <a href="#help">Troubleshooting</a>
@@ -34,6 +35,62 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                 <a class="text-link" href="/#downloads">
                     Choose your build <ArrowUpRight />
                 </a>
+            </section>
+            <section id="wired">
+                <h2>Wired transfers without internet</h2>
+                <p>
+                    Airpeer sends files over the local connection. A wired
+                    transfer can work with Wi-Fi and internet access off.
+                </p>
+                <ol>
+                    <li>
+                        <strong>Connect the devices</strong>
+                        <p>
+                            For <b>Ethernet</b>, plug both devices into the same
+                            router or switch, or connect two computers directly
+                            with an Ethernet cable. For <b>Android USB tethering</b>,
+                            connect your phone to the computer with a USB data
+                            cable and turn on <b>USB tethering</b> in Android
+                            settings. Wait for the computer to show a USB network
+                            adapter.
+                        </p>
+                    </li>
+                    <li>
+                        <strong>Find the receiver in Airpeer</strong>
+                        <p>
+                            Open Airpeer on both devices. If the receiver appears
+                            under <b>Nearby devices</b>, select it and choose
+                            <b>Send</b>. Otherwise, on the receiver, open
+                            <b>Direct connection</b>, choose
+                            <b>Show my addresses and link</b>, and select the
+                            Ethernet or USB adapter. Use <b>Refresh addresses</b>
+                            if you just plugged in the cable.
+                        </p>
+                    </li>
+                    <li>
+                        <strong>Connect and send</strong>
+                        <p>
+                            If you’re connecting manually, enter the receiver’s
+                            wired IP address or paste its Airpeer link in
+                            <b>Direct connection</b> on the sender, then choose
+                            <b>Continue to send</b>. Follow the
+                            <a href="#pair">usual pairing and approval steps</a>
+                            to finish the transfer.
+                        </p>
+                    </li>
+                </ol>
+                <details>
+                    <summary>My direct Ethernet cable has no usable IP address</summary>
+                    <p>
+                        If both devices have automatic IPv4 addresses starting
+                        with <code>169.254</code>, try those first. If either
+                        device has no usable address, assign each Ethernet adapter
+                        a different IPv4 address on the same free subnet, such as
+                        <code>192.168.50.1</code> and <code>192.168.50.2</code>
+                        with mask <code>255.255.255.0</code>. Leave the gateway
+                        blank for this direct link.
+                    </p>
+                </details>
             </section>
             <section id="pair">
                 <h2>Your first transfer</h2>
