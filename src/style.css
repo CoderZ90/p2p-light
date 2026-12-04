@@ -1379,3 +1379,9 @@ code {
   color: var(--ink);
 }
 .vpn-fields :is(input, select):focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
+.history-filters {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 9rem);
+}
+@media (max-width: 480px) {
+  .history-filters { grid-template-columns: minmax(0, 1fr); }
+}
