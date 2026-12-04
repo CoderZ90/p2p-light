@@ -73,9 +73,11 @@ On Android, use **Choose files** to open the system picker. Received files stay 
 
 Automatic discovery works on a shared LAN. Wi-Fi client isolation and firewalls can prevent connections. Multi-file batches require a batch-capable build on both devices.
 
-### Transfer over a VPN
+### Connect by IP on a LAN or VPN
 
-On the receiver, open **VPN connection → Get my connection link**, select the IPv4 or IPv6 address assigned by the VPN, and copy the link. Send it to the sender through a trusted channel. On the sender, paste it into **VPN connection → Receiver’s connection link** and select **Continue to send**. Both devices need a build with this option.
+Open **Direct connection** on the sender, enter the receiver’s IPv4 or IPv6 address, and choose **Continue to send**. To find the address, open **Direct connection → Show my addresses and link** on the receiver. Choose an address reachable from the sender.
+
+Manual IP lookup requires this feature on both devices and TCP port 47732 on the receiver. Files use the separately advertised TCP transfer port. If lookup is blocked or the receiver runs a link-only version, share its connection link through a trusted channel and paste it into the same field.
 
 The link includes the receiver’s address, current TCP port, device ID, and certificate fingerprint. First-time pairing still requires the receiver’s six-digit code, and the receiver still approves incoming files. Get a fresh link after restarting the receiver or changing its VPN address.
 
