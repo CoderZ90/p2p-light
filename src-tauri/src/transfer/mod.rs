@@ -150,6 +150,7 @@ struct Notice {
     text: String,
     error: bool,
     history_id: Option<Uuid>,
+    receive_complete: bool,
 }
 
 impl Notice {
@@ -159,6 +160,7 @@ impl Notice {
             text,
             error,
             history_id: None,
+            receive_complete: false,
         }
     }
 

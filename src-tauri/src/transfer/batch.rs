@@ -145,9 +145,9 @@ impl State {
                 .map(|slot| slot.state == FileState::Saved)
                 .collect(),
         ));
-        self.notice = Some(
-            Notice::new(text, saved < total && !canceled).with_location(batch.last_saved_entry),
-        );
+        let mut notice = Notice::new(text, saved < total && !canceled).with_location(batch.last_saved_entry);
+        notice.receive_complete = saved == total;
+        self.notice = Some(notice);
         self.incoming = None;
     }
 
