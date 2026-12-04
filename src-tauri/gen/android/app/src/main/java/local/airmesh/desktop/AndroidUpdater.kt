@@ -20,7 +20,8 @@ import kotlin.concurrent.thread
 
 internal class AndroidUpdater(private val activity: Activity) {
     private val releases = "https://github.com/CoderZ90/p2p-light/releases"
-    private val apk = File(activity.cacheDir, "airpeer-update.apk")
+    private val updateDir = File(activity.cacheDir, "updates")
+    private val apk = File(updateDir, "airpeer-update.apk")
     private data class Update(val version: String, val url: String, val digest: String)
     @Volatile private var pending: Update? = null
 
@@ -92,7 +93,8 @@ internal class AndroidUpdater(private val activity: Activity) {
             try {
                 val update = requireNotNull(pending?.takeIf { it.version == invoke.getArgs().getString("version") })
                 if (!matches(apk, update)) {
-                    val part = File.createTempFile("airpeer-update-", ".part", activity.cacheDir)
+                    check(updateDir.isDirectory || updateDir.mkdirs()) { "Could not open the update cache." }
+                    val part = File.createTempFile("airpeer-update-", ".part", updateDir)
                     try {
                         part.outputStream().use { download(update.url, 64 * 1024 * 1024, it) }
                         require(matches(part, update)) { "Update checksum mismatch." }
