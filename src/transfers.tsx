@@ -129,7 +129,7 @@ export function DeviceCode({
                             type="button"
                             className="transfer-button subtle"
                             autoFocus
-                            onClick={dismiss}
+                            data-dialog-dismiss
                         >
                             Done
                         </button>
@@ -265,7 +265,7 @@ export function IncomingOffer({
     if (handled) return null;
     const multiple = offer.files.length > 1;
     return (
-        <Dialog titleId="incoming-title" onDismiss={() => void decide(false)}>
+        <Dialog titleId="incoming-title" onDismiss={() => decide(false)} dismissDisabled={action !== null}>
             <h2 id="incoming-title">{multiple ? 'Incoming files' : 'Incoming file'}</h2>
             <p>
                 From <strong>{offer.sender}</strong> {offer.sender_verified ? '(paired device)' : '(unverified name)'}
@@ -301,7 +301,7 @@ export function IncomingOffer({
                     className="transfer-button subtle"
                     autoFocus
                     disabled={action !== null}
-                    onClick={() => void decide(false)}
+                    data-dialog-dismiss
                 >
                     {action === 'decline' ? 'Declining…' : 'Decline'}
                 </button>
@@ -538,7 +538,7 @@ export function SendTransfer({
     }
 
     return (
-        <Dialog titleId="send-title" onDismiss={() => { if (!attempt && !choosing) dismiss(); }}>
+        <Dialog titleId="send-title" onDismiss={dismiss} dismissDisabled={Boolean(attempt || choosing)}>
             <h2 id="send-title">{attempt ? 'Sending to' : 'Send to'} {peerName}</h2>
             {attempt ? (
                 <>
@@ -624,7 +624,7 @@ export function SendTransfer({
                     )}
                     {failure && <p className="transfer-error" role="alert">{failure}</p>}
                     <div className="dialog-actions">
-                        <button type="button" className="transfer-button subtle" disabled={choosing} onClick={dismiss}>Cancel</button>
+                        <button type="button" className="transfer-button subtle" disabled={choosing} data-dialog-dismiss>Cancel</button>
                         {files.length > 0 && <>
                             <button type="button" className="transfer-button subtle" disabled={choosing}
                                 onClick={discard}>Clear files</button>
