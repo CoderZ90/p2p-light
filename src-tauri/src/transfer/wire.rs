@@ -849,7 +849,9 @@ mod tests {
         );
         assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(), 1);
         let snapshot = receiver.snapshot();
-        let history_id = snapshot.notice.unwrap().history_id.unwrap();
+        let notice = snapshot.notice.unwrap();
+        assert!(!notice.receive_complete);
+        let history_id = notice.history_id.unwrap();
         assert_eq!(
             receiver.saved_directory(history_id).unwrap(),
             destination.path()
@@ -917,7 +919,9 @@ mod tests {
         assert!(sent
             .iter()
             .all(|entry| entry.batch_id == Some(job.status.id)));
-        assert!(receiver.snapshot().notice.unwrap().history_id.is_some());
+        let notice = receiver.snapshot().notice.unwrap();
+        assert!(notice.history_id.is_some());
+        assert!(notice.receive_complete);
     }
 
     #[tokio::test]
