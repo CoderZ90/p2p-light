@@ -2,6 +2,7 @@
 mod android;
 mod discovery;
 mod identity;
+mod net;
 mod transfer;
 #[cfg(desktop)]
 mod updates;

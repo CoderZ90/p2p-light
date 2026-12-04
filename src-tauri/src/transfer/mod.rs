@@ -11,7 +11,6 @@ use axum_server::tls_rustls::RustlsConfig;
 use progress::{Meter, Progress};
 use serde::Serialize;
 use std::{
-    net::TcpListener,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Instant,
@@ -19,15 +18,6 @@ use std::{
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
-
-fn dual_stack_listener() -> std::io::Result<TcpListener> {
-    use socket2::{Domain, Protocol, Socket, Type};
-    let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
-    socket.set_only_v6(false)?;
-    socket.bind(&std::net::SocketAddr::from(([0u16; 8], 0)).into())?;
-    socket.listen(128)?;
-    Ok(socket.into())
-}
 
 #[derive(Clone, Default)]
 pub struct Transfers(Arc<Mutex<State>>);
@@ -191,8 +181,7 @@ impl Transfers {
     pub async fn listen(&self, local_name: String) -> Result<(u16, String), String> {
         let storage = self.0.lock().unwrap().storage.clone();
         let (fingerprint, tls) = tls::server(storage.as_deref())?;
-        let listener = dual_stack_listener().or_else(|_| TcpListener::bind(("0.0.0.0", 0)))
-            .map_err(|err| err.to_string())?;
+        let listener = crate::net::listen(0).map_err(|err| err.to_string())?;
         listener
             .set_nonblocking(true)
             .map_err(|err| err.to_string())?;
