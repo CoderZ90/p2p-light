@@ -78,14 +78,15 @@ export function UpdatePrompt({ busy, android }: { busy: boolean; android: boolea
             setInstalling(false);
         }
     }
-    return <Dialog titleId="update-title" onDismiss={cancelClose}>
+    return <Dialog titleId="update-title" onDismiss={cancelClose} dismissDisabled={installing}>
         <h2 id="update-title">Update available</h2>
         <p>{android ? `Download Airpeer ${version}? Android will ask you to confirm installation.` :
             `Install Airpeer ${version} before closing? The new version will be ready the next time you open the app.`}</p>
         {busy && <p>Finish the current transfer to install the update.</p>}
         {error && <p className="transfer-error" role="alert">{error}</p>}
         <div className="dialog-actions">
-            <button type="button" className="transfer-button subtle" disabled={installing} onClick={android ? cancelClose : () => void getCurrentWindow().destroy().catch(cause => setError(String(cause)))}>{android ? 'Later' : 'Skip and close'}</button>
+            <button type="button" className="transfer-button subtle" disabled={installing} data-dialog-dismiss={android || undefined}
+                onClick={android ? undefined : () => void getCurrentWindow().destroy().catch(cause => setError(String(cause)))}>{android ? 'Later' : 'Skip and close'}</button>
             <button type="button" className="transfer-button" disabled={installing || busy} onClick={install}>{installing ? 'Updating…' : android ? 'Install update' : 'Close and update'}</button>
         </div>
     </Dialog>;
