@@ -424,7 +424,7 @@ function App() {
                     </section>
                 </div>
             </main>
-            {isTauri() && !isAndroid && <UpdatePrompt busy={Boolean(selected || transfers?.sending || transfers?.receiving || transfers?.offer)} />}
+            {isTauri() && <UpdatePrompt android={isAndroid} busy={Boolean(selected || transfers?.sending || transfers?.receiving || transfers?.offer)} />}
             {selected && (
                 <SendTransfer
                     key={selected.id}

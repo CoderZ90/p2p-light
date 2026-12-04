@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Dialog } from './dialog';
 
-export function UpdatePrompt({ busy }: { busy: boolean }) {
+export function UpdatePrompt({ busy, android }: { busy: boolean; android: boolean }) {
     const [version, setVersion] = useState<string | null>(null);
     const [installing, setInstalling] = useState(false);
     const [error, setError] = useState('');
@@ -13,6 +13,28 @@ export function UpdatePrompt({ busy }: { busy: boolean }) {
 
     useEffect(() => {
         let mounted = true;
+        if (android) {
+            let checking = false;
+            async function checkOnReturn() {
+                if (document.hidden || checking || closing.current) return;
+                checking = true;
+                try {
+                    const next = await invoke<string | null>('check_update');
+                    if (mounted && next) {
+                        closing.current = true;
+                        setVersion(next);
+                    }
+                } catch (cause) {
+                    console.warn('Airpeer update check failed', String(cause));
+                } finally { checking = false; }
+            }
+            void checkOnReturn();
+            document.addEventListener('visibilitychange', checkOnReturn);
+            return () => {
+                mounted = false;
+                document.removeEventListener('visibilitychange', checkOnReturn);
+            };
+        }
         const registration = getCurrentWindow().onCloseRequested(async event => {
             if (!mounted || closing.current) {
                 event.preventDefault();
@@ -35,9 +57,9 @@ export function UpdatePrompt({ busy }: { busy: boolean }) {
             mounted = false;
             void registration.then(unlisten => unlisten());
         };
-    }, []);
+    }, [android]);
 
-    if (!version) return null;
+    if (!version || (android && busy && !installing)) return null;
     function cancelClose() {
         if (installing) return;
         closing.current = false;
@@ -50,6 +72,7 @@ export function UpdatePrompt({ busy }: { busy: boolean }) {
         setError('');
         try {
             await invoke('install_update', { version });
+            if (android) setInstalling(false);
         } catch (cause) {
             setError(String(cause));
             setInstalling(false);
@@ -57,12 +80,13 @@ export function UpdatePrompt({ busy }: { busy: boolean }) {
     }
     return <Dialog titleId="update-title" onDismiss={cancelClose}>
         <h2 id="update-title">Update available</h2>
-        <p>Install Airpeer {version} before closing? The new version will be ready the next time you open the app.</p>
+        <p>{android ? `Download Airpeer ${version}? Android will ask you to confirm installation.` :
+            `Install Airpeer ${version} before closing? The new version will be ready the next time you open the app.`}</p>
         {busy && <p>Finish the current transfer to install the update.</p>}
         {error && <p className="transfer-error" role="alert">{error}</p>}
         <div className="dialog-actions">
-            <button type="button" className="transfer-button subtle" disabled={installing} onClick={() => void getCurrentWindow().destroy().catch(cause => setError(String(cause)))}>Skip and close</button>
-            <button type="button" className="transfer-button" disabled={installing || busy} onClick={install}>{installing ? 'Updating…' : 'Close and update'}</button>
+            <button type="button" className="transfer-button subtle" disabled={installing} onClick={android ? cancelClose : () => void getCurrentWindow().destroy().catch(cause => setError(String(cause)))}>{android ? 'Later' : 'Skip and close'}</button>
+            <button type="button" className="transfer-button" disabled={installing || busy} onClick={install}>{installing ? 'Updating…' : android ? 'Install update' : 'Close and update'}</button>
         </div>
     </Dialog>;
 }

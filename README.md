@@ -71,6 +71,8 @@ Both devices can agree to remember a pairing. Future sends in that direction ski
 
 On Android, use **Choose files** to open the system picker. Received files stay in app storage until you use **Save a copy** in History. Allow local network access if prompted and keep both apps open during testing.
 
+Android 0.1.12 and later check the release feed when you return after leaving the app. If a newer Android build is available, choose **Install update** or **Later**. Airpeer verifies the APK checksum, package ID, version, and signing certificate before opening the Android installer. On Android 8 or later, the first update may ask you to allow installs from Airpeer. Return to the app and tap **Install update** again after granting access. Devices running 0.1.11 or earlier need a one-time manual installation of the newer APK.
+
 Automatic discovery works on a shared LAN. Wi-Fi client isolation and firewalls can prevent connections. Multi-file batches require a batch-capable build on both devices.
 
 ### Connect by IP on a LAN or VPN
