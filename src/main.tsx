@@ -99,9 +99,13 @@ function useAirpeer() {
     useEffect(() => {
         if (!isTauri()) return;
         let closed = false;
+        let pending = false;
         let timer: ReturnType<typeof setTimeout>;
         async function refresh() {
+            if (pending || closed) return;
+            pending = true;
             const snapshot = await invoke<TransferSnapshot>('transfer_snapshot').catch(() => null);
+            pending = false;
             if (!closed) {
                 setTransfers(current => {
                     if (current && snapshot && !current.receiving && !current.sending &&
@@ -112,12 +116,19 @@ function useAirpeer() {
                     }
                     return snapshot;
                 });
-                timer = setTimeout(refresh, snapshot?.receiving || snapshot?.sending ? 300 : 900);
+                const interval = document.hidden ? 3000 : snapshot?.receiving || snapshot?.sending ? 300 : 900;
+                timer = setTimeout(refresh, interval);
             }
         }
+        function visibilityChanged() {
+            clearTimeout(timer);
+            void refresh();
+        }
+        document.addEventListener('visibilitychange', visibilityChanged);
         void refresh();
         return () => {
             closed = true;
+            document.removeEventListener('visibilitychange', visibilityChanged);
             clearTimeout(timer);
         };
     }, []);
