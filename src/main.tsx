@@ -182,6 +182,7 @@ function App() {
         };
     }, []);
     const [view, setView] = useState<'devices' | 'history'>('devices');
+    const requestedView = useRef(view);
     const [sentCount, setSentCount] = useState(0);
     const [toast, setToast] = useState<(Notice & { id: number }) | null>(null);
     const lastNotice = useRef<string | null>(null);
@@ -220,6 +221,22 @@ function App() {
         const { left, top, width, height } = button.getBoundingClientRect();
         document.documentElement.style.setProperty('--theme-origin', `${left + width / 2}px ${top + height / 2}px`);
         document.startViewTransition(() => flushSync(() => setTheme(next)));
+    }
+
+    function selectView(next: typeof view) {
+        if (next === requestedView.current) return;
+        requestedView.current = next;
+        if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches ||
+            !CSS.supports('selector(:active-view-transition-type(airpeer-view))')) {
+            setView(next);
+            return;
+        }
+        document.startViewTransition({
+            types: ['airpeer-view', next === 'history' ? 'forward' : 'back'],
+            update: () => {
+                if (next === requestedView.current) flushSync(() => setView(next));
+            },
+        });
     }
 
     const notify = useCallback((notice: Notice) => {
@@ -312,14 +329,14 @@ function App() {
                     <button
                         type="button"
                         aria-current={view === 'devices' ? 'page' : undefined}
-                        onClick={() => setView('devices')}
+                        onClick={() => selectView('devices')}
                     >
                         Devices
                     </button>
                     <button
                         type="button"
                         aria-current={view === 'history' ? 'page' : undefined}
-                        onClick={() => setView('history')}
+                        onClick={() => selectView('history')}
                     >
                         History
                     </button>
