@@ -773,6 +773,77 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn lost_acceptance_does_not_save_a_pairing_and_a_retry_can_finish() {
+        let receiver = Transfers::default();
+        let directory = tempfile::tempdir().unwrap();
+        receiver.load_data(directory.path());
+        let sender = Uuid::new_v4();
+        let destination = directory.path().join("file.txt");
+
+        for (secret, disconnect) in [([1; 32], true), ([2; 32], false)] {
+            let id = Uuid::new_v4();
+            let (decision, result) = oneshot::channel();
+            receiver.0.lock().unwrap().incoming = Some(Incoming::Pending {
+                offer: Offer {
+                    id,
+                    sender: "Sender".into(),
+                    filename: "file.txt".into(),
+                    size: 1,
+                    files: vec![FileSpec {
+                        filename: "file.txt".into(),
+                        size: 1,
+                    }],
+                    sender_verified: false,
+                    can_remember: true,
+                },
+                decision,
+                grant: Some((sender, secret)),
+            });
+            receiver
+                .decide(id, Some(destination.clone()), true)
+                .unwrap();
+            assert!(receiver
+                .0
+                .lock()
+                .unwrap()
+                .trust
+                .inbound(sender)
+                .unwrap()
+                .is_none());
+            if disconnect {
+                drop(result);
+                let mut state = receiver.0.lock().unwrap();
+                let Some(Incoming::Active(batch)) = &mut state.incoming else {
+                    panic!("expected active batch");
+                };
+                batch.deadline = Instant::now();
+                state.finish_batch();
+                assert!(state.incoming.is_none());
+                continue;
+            }
+            let Some(Acceptance::Remembered { ticket }) = result.await.unwrap() else {
+                panic!("expected acceptance with a pending pairing");
+            };
+            assert_eq!(
+                upload_file(receiver.clone(), ticket, 0, Body::from("a")).await,
+                Ok(StatusCode::CREATED)
+            );
+            assert_eq!(
+                receiver
+                    .0
+                    .lock()
+                    .unwrap()
+                    .trust
+                    .inbound(sender)
+                    .unwrap()
+                    .unwrap()
+                    .secret,
+                secret
+            );
+        }
+    }
+
     fn test_device() -> Device {
         Device {
             id: Uuid::new_v4(),
