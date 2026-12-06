@@ -491,7 +491,9 @@ function App() {
                     key={selected.id}
                     peer={selected}
                     sharedCount={sharedCount}
-                    onSharedUsed={() => setSharedCount(0)}
+                    onSharedUsed={() => {
+                        void invoke<number>('shared_file_count').then(setSharedCount, console.warn);
+                    }}
                     ownCode={transfers?.code ?? null}
                     progress={transfers?.sending ?? null}
                     close={() => setSelected(null)}

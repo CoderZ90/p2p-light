@@ -61,6 +61,7 @@ pub async fn install_update(
 #[derive(Deserialize)]
 struct Selection {
     names: Vec<String>,
+    share_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -99,8 +100,8 @@ pub async fn choose_file(
             .tempdir_in(cache)
             .map_err(|error| error.to_string())?,
     );
-    let selected: Selection = app
-        .state::<PluginHandle<Wry>>()
+    let plugin = app.state::<PluginHandle<Wry>>();
+    let selected: Selection = plugin
         .run_mobile_plugin_async(
             if shared == Some(true) {
                 "takeShared"
@@ -119,9 +120,17 @@ pub async fn choose_file(
         .iter()
         .map(|name| selection.path().join(name))
         .collect();
-    stage_files(&discovery, &outgoing, peer_id, draft_id, paths, selection)
-        .await
-        .map(Some)
+    let queued = stage_files(&discovery, &outgoing, peer_id, draft_id, paths, selection).await?;
+    if let Some(token) = selected.share_token {
+        // The draft is already usable even if the activity was recreated before acknowledgment.
+        let _ = plugin
+            .run_mobile_plugin_async::<serde_json::Value>(
+                "acknowledgeShared",
+                json!({ "token": token }),
+            )
+            .await;
+    }
+    Ok(Some(queued))
 }
 
 #[tauri::command]

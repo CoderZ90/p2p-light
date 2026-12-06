@@ -18,6 +18,7 @@ import kotlin.concurrent.thread
 @TauriPlugin
 class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(activity) {
     private val updater = AndroidUpdater(activity)
+    private val shareReceipt = ShareReceipt<Intent>()
 
     @Command
     fun checkUpdate(invoke: Invoke) = updater.check(invoke)
@@ -76,17 +77,27 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
     fun takeShared(invoke: Invoke) {
         activity.runOnUiThread {
             try {
-                val uris = sharedUris(activity.intent)
+                val source = activity.intent
+                val uris = sharedUris(source)
                 if (uris.isEmpty()) throw IOException("Share files from another Android app first.")
-                copySelection(invoke, uris)
-                activity.intent = Intent(Intent.ACTION_MAIN)
+                copySelection(invoke, uris, shareReceipt.forShare(source))
             } catch (_: Exception) {
                 invoke.reject("Could not read the Android share. Share the files again.")
             }
         }
     }
 
-    private fun copySelection(invoke: Invoke, uris: List<Uri>) {
+    @Command
+    fun acknowledgeShared(invoke: Invoke) {
+        activity.runOnUiThread {
+            if (shareReceipt.acknowledge(activity.intent, invoke.getArgs().getString("token"))) {
+                activity.intent = Intent(Intent.ACTION_MAIN)
+            }
+            invoke.resolve()
+        }
+    }
+
+    private fun copySelection(invoke: Invoke, uris: List<Uri>, shareToken: String? = null) {
         thread(name = "airmesh-picker") {
             try {
                 val args = invoke.getArgs()
@@ -124,7 +135,7 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
                     }
                     name
                 }
-                invoke.resolveObject(mapOf("names" to names))
+                invoke.resolveObject(mapOf("names" to names, "share_token" to shareToken))
             } catch (error: Exception) {
                 invoke.reject(error.message ?: "Could not read the selected files.")
             }
