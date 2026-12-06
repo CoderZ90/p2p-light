@@ -4,11 +4,13 @@ export function Dialog({
     titleId,
     onDismiss,
     dismissDisabled = false,
+    implicitDismiss = true,
     children,
 }: {
     titleId: string;
     onDismiss: () => void | Promise<void>;
     dismissDisabled?: boolean;
+    implicitDismiss?: boolean;
     children: ReactNode;
 }) {
     const ref = useRef<HTMLDialogElement>(null);
@@ -69,7 +71,7 @@ export function Dialog({
                 if (clickedOutside || dismissButton || closing.current) {
                     event.preventDefault();
                     event.stopPropagation();
-                    if (clickedOutside || dismissButton) void dismiss();
+                    if ((clickedOutside && implicitDismiss) || dismissButton) void dismiss();
                 }
             }}
             onSubmitCapture={event => {
@@ -80,7 +82,7 @@ export function Dialog({
             }}
             onCancel={(event) => {
                 event.preventDefault();
-                void dismiss();
+                if (implicitDismiss) void dismiss();
             }}
         >
             {children}

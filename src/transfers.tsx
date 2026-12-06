@@ -265,7 +265,7 @@ export function IncomingOffer({
     if (handled) return null;
     const multiple = offer.files.length > 1;
     return (
-        <Dialog titleId="incoming-title" onDismiss={() => decide(false)} dismissDisabled={action !== null}>
+        <Dialog titleId="incoming-title" onDismiss={() => decide(false)} dismissDisabled={action !== null} implicitDismiss={false}>
             <h2 id="incoming-title">{multiple ? 'Incoming files' : 'Incoming file'}</h2>
             <p>
                 From <strong>{offer.sender}</strong> {offer.sender_verified ? '(paired device)' : '(unverified name)'}
