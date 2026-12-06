@@ -139,6 +139,17 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn rejects_a_source_changed_after_opening() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source.txt");
+        tokio::fs::write(&path, "initial").await.unwrap();
+        let draft = Draft::prepare(path.clone(), Uuid::new_v4()).await.unwrap();
+        let open = draft.open().await.unwrap();
+        tokio::fs::write(path, "different length").await.unwrap();
+        assert!(draft.validate_open(&open).await.is_err());
+    }
+
+    #[tokio::test]
     async fn encodes_image_previews_with_the_mime_prefix_and_padding() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("example.webp");
