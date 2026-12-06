@@ -479,10 +479,12 @@ async fn send_part(
             .map(|r| r.status())
         {
             Ok(status @ (StatusCode::CREATED | StatusCode::GONE)) => status,
-            _ => return Err(format!(
+            _ => {
+                return Err(format!(
                 "Couldn’t confirm delivery of {}. Check the receiving device before sending again.",
                 draft.preview.filename
-            )),
+            ))
+            }
         },
     };
     match status {
@@ -745,6 +747,31 @@ pub async fn send(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn earlier_receipt_survives_a_later_transfer() {
+        let receiver = Transfers::default();
+        let offer = Uuid::new_v4();
+        let ticket = Uuid::new_v4();
+        {
+            let mut state = receiver.0.lock().unwrap();
+            state.remember_receipt(offer, Some(ticket), vec![true], false);
+            state.remember_receipt(Uuid::new_v4(), Some(Uuid::new_v4()), vec![true], false);
+        }
+        assert_eq!(
+            offer_outcome(State(receiver.clone()), Path(offer)).await,
+            StatusCode::CREATED
+        );
+        assert_eq!(
+            upload_receipt(State(receiver.clone()), Path((ticket, 0))).await,
+            StatusCode::CREATED
+        );
+        receiver.0.lock().unwrap().receipts[0].expires = Instant::now();
+        assert_eq!(
+            offer_outcome(State(receiver), Path(offer)).await,
+            StatusCode::NOT_FOUND
+        );
+    }
 
     fn test_device() -> Device {
         Device {
