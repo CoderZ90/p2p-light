@@ -103,7 +103,7 @@ pub(super) async fn chunk(
     }
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        write_chunk(service, ticket, index, start, bytes)
+        write_chunk(service, ticket, index, start, bytes, write_staged_bytes)
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -115,6 +115,7 @@ fn write_chunk(
     index: usize,
     start: u64,
     bytes: Bytes,
+    write: impl FnOnce(&mut std::fs::File, u64, &[u8], bool) -> std::io::Result<()>,
 ) -> Result<StatusCode, StatusCode> {
     let (destination, size, previous) = {
         let mut state = service.0.lock().unwrap();
@@ -153,13 +154,12 @@ fn write_chunk(
                 .ok_or(std::io::ErrorKind::InvalidInput)?;
             staged = Some(tempfile::NamedTempFile::new_in(folder)?);
         }
-        let output = staged.as_mut().unwrap().as_file_mut();
-        output.seek(SeekFrom::Start(start))?;
-        output.write_all(&bytes)?;
-        if end == size {
-            output.sync_all()?;
-        }
-        Ok::<(), std::io::Error>(())
+        write(
+            staged.as_mut().unwrap().as_file_mut(),
+            start,
+            &bytes,
+            end == size,
+        )
     })();
 
     // Recheck cancellation before acknowledging the chunk or publishing the file.
@@ -199,6 +199,20 @@ fn write_chunk(
     batch.meter.add_bytes(bytes.len());
     batch.deadline = Instant::now() + wire::RESUME_WINDOW;
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn write_staged_bytes(
+    file: &mut std::fs::File,
+    start: u64,
+    bytes: &[u8],
+    final_chunk: bool,
+) -> std::io::Result<()> {
+    file.seek(SeekFrom::Start(start))?;
+    file.write_all(bytes)?;
+    if final_chunk {
+        file.sync_all()?;
+    }
+    Ok(())
 }
 
 pub(super) async fn send(
@@ -341,6 +355,49 @@ mod tests {
         batch::{Batch, FileSpec},
         tls, Incoming, Offer,
     };
+
+    #[test]
+    fn cancellation_stays_responsive_during_the_final_disk_write() {
+        let receiver = Transfers::default();
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("file.txt");
+        let id = Uuid::new_v4();
+        let ticket = Uuid::new_v4();
+        receiver.0.lock().unwrap().incoming = Some(Incoming::Active(Batch::new(
+            Offer {
+                id,
+                sender: "Sender".into(),
+                filename: "file.txt".into(),
+                size: 1,
+                files: vec![FileSpec {
+                    filename: "file.txt".into(),
+                    size: 1,
+                }],
+                sender_verified: true,
+                can_remember: false,
+            },
+            ticket,
+            vec![destination.clone()],
+        )));
+        let result = write_chunk(
+            receiver.clone(),
+            ticket,
+            0,
+            Bytes::from_static(b"a"),
+            |file, start, bytes, final_chunk| {
+                assert!(
+                    receiver.0.try_lock().is_ok(),
+                    "disk write held the transfer lock"
+                );
+                assert!(receiver.cancel_receive(id));
+                write_staged_bytes(file, start, bytes, final_chunk)
+            },
+        );
+        assert_eq!(result, Err(StatusCode::GONE));
+        assert!(!destination.exists());
+        assert!(receiver.0.lock().unwrap().incoming.is_none());
+        assert!(receiver.0.lock().unwrap().ticket_canceled(ticket));
+    }
 
     #[tokio::test]
     async fn rejects_unknown_ticket_before_reading_the_body() {
