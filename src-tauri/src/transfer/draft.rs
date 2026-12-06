@@ -118,6 +118,11 @@ impl Draft {
         let file = File::open(&self.path)
             .await
             .map_err(|err| err.to_string())?;
+        self.validate_open(&file).await?;
+        Ok(file)
+    }
+
+    pub async fn validate_open(&self, file: &File) -> Result<(), String> {
         let metadata = file.metadata().await.map_err(|err| err.to_string())?;
         if !metadata.is_file()
             || metadata.len() != self.preview.size
@@ -125,7 +130,7 @@ impl Draft {
         {
             return Err("The file changed after the preview. Choose it again.".into());
         }
-        Ok(file)
+        Ok(())
     }
 }
 

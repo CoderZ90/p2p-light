@@ -21,7 +21,6 @@ use tokio::{
     sync::oneshot,
     time::timeout,
 };
-use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
 const OFFER_TIMEOUT: Duration = Duration::from_secs(90);
@@ -84,8 +83,12 @@ pub(super) fn router(service: Transfers) -> Router {
             delete(cancel_offer).get(offer_outcome),
         )
         .route("/v2/upload/{ticket}", put(upload).get(batch_receipt))
-        .route("/v2/resume/{ticket}/{index}", put(super::resume::chunk).get(super::resume::offset)
-            .layer(DefaultBodyLimit::max(super::resume::CHUNK_SIZE)))
+        .route(
+            "/v2/resume/{ticket}/{index}",
+            put(super::resume::chunk)
+                .get(super::resume::offset)
+                .layer(DefaultBodyLimit::max(super::resume::CHUNK_SIZE)),
+        )
         .route(
             "/v2/upload/{ticket}/{index}",
             put(upload_index).get(upload_receipt),
@@ -215,12 +218,15 @@ async fn offer_outcome(State(service): State<Transfers>, Path(id): Path<Uuid>) -
 }
 
 fn offer_status(state: &super::State, id: Uuid) -> StatusCode {
-    if matches!(&state.incoming, Some(Incoming::Active(batch)) if batch.offer.id == id && batch.cancel.is_cancelled()) {
+    if matches!(&state.incoming, Some(Incoming::Active(batch)) if batch.offer.id == id && batch.cancel.is_cancelled())
+    {
         return StatusCode::GONE;
     }
     match state.receipt(|receipt| receipt.offer == id) {
         Some(receipt) if receipt.canceled => StatusCode::GONE,
-        Some(receipt) if !receipt.saved.is_empty() && receipt.saved.iter().all(|saved| *saved) => StatusCode::CREATED,
+        Some(receipt) if !receipt.saved.is_empty() && receipt.saved.iter().all(|saved| *saved) => {
+            StatusCode::CREATED
+        }
         _ => StatusCode::NOT_FOUND,
     }
 }
@@ -320,11 +326,16 @@ async fn upload_file(
             return Err(StatusCode::GONE);
         }
         if !state.active_batch(ticket).is_some_and(|batch| {
-            batch.slots.get(index).is_some_and(|slot| slot.state == FileState::Waiting && slot.checkpoint.is_none())
+            batch
+                .slots
+                .get(index)
+                .is_some_and(|slot| slot.state == FileState::Waiting && slot.checkpoint.is_none())
         }) {
             return Err(StatusCode::FORBIDDEN);
         }
-        state.confirm_pairing_grant(ticket).map_err(|_| StatusCode::INSUFFICIENT_STORAGE)?;
+        state
+            .confirm_pairing_grant(ticket)
+            .map_err(|_| StatusCode::INSUFFICIENT_STORAGE)?;
         let batch = state.active_batch(ticket).ok_or(StatusCode::FORBIDDEN)?;
         if batch.cancel.is_cancelled() {
             return Err(StatusCode::GONE);
@@ -423,18 +434,32 @@ async fn send_part(
     let meter = job.status.meter.clone();
     let cancel = job.status.cancel.clone();
     let size = draft.preview.size;
-    let stream = ReaderStream::with_capacity(file.take(size), 64 * 1024).then(move |chunk| {
-        let meter = meter.clone();
-        let cancel = cancel.clone();
-        async move {
-            // Keep the request alive while the explicit cancellation reaches the receiver.
-            if cancel.is_cancelled() {
-                std::future::pending::<()>().await;
-            }
-            if let Ok(bytes) = &chunk {
+    let stream = futures_util::stream::try_unfold((file, size), {
+        let draft = draft.clone();
+        move |(mut file, remaining)| {
+            let meter = meter.clone();
+            let cancel = cancel.clone();
+            let draft = draft.clone();
+            async move {
+                if remaining == 0 {
+                    return Ok::<_, std::io::Error>(None);
+                }
+                // Keep the request alive while the explicit cancellation reaches the receiver.
+                if cancel.is_cancelled() {
+                    std::future::pending::<()>().await;
+                }
+                let mut bytes = vec![0; remaining.min(64 * 1024) as usize];
+                file.read_exact(&mut bytes).await?;
+                let remaining = remaining - bytes.len() as u64;
+                if remaining == 0 {
+                    draft
+                        .validate_open(&file)
+                        .await
+                        .map_err(std::io::Error::other)?;
+                }
                 meter.lock().unwrap().add_bytes(bytes.len());
+                Ok(Some((bytes, (file, remaining))))
             }
-            chunk
         }
     });
     let status = match client
@@ -454,12 +479,10 @@ async fn send_part(
             .map(|r| r.status())
         {
             Ok(status @ (StatusCode::CREATED | StatusCode::GONE)) => status,
-            _ => {
-                return Err(format!(
-                    "Couldn’t confirm delivery of {}. Check the receiving device before sending again.",
-                    draft.preview.filename
-                ))
-            }
+            _ => return Err(format!(
+                "Couldn’t confirm delivery of {}. Check the receiving device before sending again.",
+                draft.preview.filename
+            )),
         },
     };
     match status {
@@ -619,7 +642,9 @@ pub async fn send(
                     if paired {
                         let resume = format!("{base}/resume/{ticket}/{index}");
                         match super::resume::send(client, &resume, &files[index], job).await {
-                            Ok(None) => send_part(client, upload, receipt, &files[index], job).await,
+                            Ok(None) => {
+                                send_part(client, upload, receipt, &files[index], job).await
+                            }
                             result => result.map(|value| value.unwrap_or(false)),
                         }
                     } else {
@@ -755,7 +780,12 @@ mod tests {
             let url = format!("https://{host}:{port}/");
             let response = tls::client(&pin).unwrap().get(&url).send().await.unwrap();
             assert_eq!(response.status(), StatusCode::NOT_FOUND);
-            assert!(tls::client("00000000000000000000000000000000").unwrap().get(&url).send().await.is_err());
+            assert!(tls::client("00000000000000000000000000000000")
+                .unwrap()
+                .get(&url)
+                .send()
+                .await
+                .is_err());
         }
     }
 

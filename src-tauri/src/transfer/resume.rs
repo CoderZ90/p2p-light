@@ -261,6 +261,9 @@ pub(super) async fn send(
             .await
             .map_err(|error| error.to_string())?;
         let length = bytes.len();
+        if confirmed + length as u64 == size {
+            draft.validate_open(&file).await?;
+        }
         let digest = STANDARD.encode(Sha256::digest(&bytes));
         let response = client
             .put(url)
