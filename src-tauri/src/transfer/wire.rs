@@ -197,9 +197,9 @@ async fn offer(
 
 async fn cancel_offer(State(service): State<Transfers>, Path(id): Path<Uuid>) -> StatusCode {
     let mut state = service.0.lock().unwrap();
-    if state.last_received == Some(id) {
+    if offer_status(&state, id) == StatusCode::CREATED {
         StatusCode::CONFLICT
-    } else if state.last_canceled == Some(id)
+    } else if offer_status(&state, id) == StatusCode::GONE
         || state.pairing.discard(id)
         || state.cancel_incoming(id)
     {
@@ -211,12 +211,17 @@ async fn cancel_offer(State(service): State<Transfers>, Path(id): Path<Uuid>) ->
 
 async fn offer_outcome(State(service): State<Transfers>, Path(id): Path<Uuid>) -> StatusCode {
     let state = service.0.lock().unwrap();
-    if state.last_received == Some(id) {
-        StatusCode::CREATED
-    } else if state.last_canceled == Some(id) {
-        StatusCode::GONE
-    } else {
-        StatusCode::NOT_FOUND
+    offer_status(&state, id)
+}
+
+fn offer_status(state: &super::State, id: Uuid) -> StatusCode {
+    if matches!(&state.incoming, Some(Incoming::Active(batch)) if batch.offer.id == id && batch.cancel.is_cancelled()) {
+        return StatusCode::GONE;
+    }
+    match state.receipt(|receipt| receipt.offer == id) {
+        Some(receipt) if receipt.canceled => StatusCode::GONE,
+        Some(receipt) if !receipt.saved.is_empty() && receipt.saved.iter().all(|saved| *saved) => StatusCode::CREATED,
+        _ => StatusCode::NOT_FOUND,
     }
 }
 
@@ -276,10 +281,8 @@ async fn batch_receipt(
         ));
     }
     state
-        .last_files
-        .as_ref()
-        .filter(|(id, _)| *id == ticket)
-        .map(|(_, slots)| Json(slots.clone()))
+        .receipt(|receipt| receipt.ticket == Some(ticket))
+        .map(|receipt| Json(receipt.saved.clone()))
         .ok_or(StatusCode::NOT_FOUND)
 }
 
@@ -293,12 +296,11 @@ pub(super) async fn upload_receipt(
         .and_then(|batch| batch.slots.get(index))
         .is_some_and(|slot| slot.state == FileState::Saved)
         || state
-            .last_files
-            .as_ref()
-            .is_some_and(|(id, slots)| *id == ticket && slots.get(index) == Some(&true));
+            .receipt(|receipt| receipt.ticket == Some(ticket))
+            .is_some_and(|receipt| receipt.saved.get(index) == Some(&true));
     if saved {
         StatusCode::CREATED
-    } else if state.last_canceled_ticket == Some(ticket) {
+    } else if state.ticket_canceled(ticket) {
         StatusCode::GONE
     } else {
         StatusCode::NOT_FOUND
@@ -314,7 +316,7 @@ async fn upload_file(
     let (cancel, destination, file) = {
         let mut state = service.0.lock().unwrap();
         state.finish_batch();
-        if state.last_canceled_ticket == Some(ticket) {
+        if state.ticket_canceled(ticket) {
             return Err(StatusCode::GONE);
         }
         let batch = state.active_batch(ticket).ok_or(StatusCode::FORBIDDEN)?;
@@ -448,7 +450,7 @@ async fn send_part(
             Ok(status @ (StatusCode::CREATED | StatusCode::GONE)) => status,
             _ => {
                 return Err(format!(
-                    "Connection closed while sending {}.",
+                    "Couldn’t confirm delivery of {}. Check the receiving device before sending again.",
                     draft.preview.filename
                 ))
             }

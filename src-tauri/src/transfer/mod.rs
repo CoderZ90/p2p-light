@@ -35,14 +35,38 @@ struct State {
     error: Option<String>,
     incoming: Option<Incoming>,
     sending: Option<Arc<SendStatus>>,
-    last_received: Option<Uuid>,
-    last_canceled: Option<Uuid>,
-    last_canceled_ticket: Option<Uuid>,
-    last_files: Option<(Uuid, Vec<bool>)>,
+    receipts: std::collections::VecDeque<Receipt>,
     notice: Option<Notice>,
 }
 
+struct Receipt {
+    offer: Uuid,
+    ticket: Option<Uuid>,
+    saved: Vec<bool>,
+    canceled: bool,
+    expires: Instant,
+}
+
 impl State {
+    fn remember_receipt(&mut self, offer: Uuid, ticket: Option<Uuid>, saved: Vec<bool>, canceled: bool) {
+        let now = Instant::now();
+        self.receipts.retain(|receipt| receipt.expires > now);
+        if self.receipts.len() == 64 {
+            self.receipts.pop_front();
+        }
+        self.receipts.push_back(Receipt { offer, ticket, saved, canceled, expires: now + std::time::Duration::from_secs(300) });
+    }
+
+    fn receipt(&self, matches: impl Fn(&Receipt) -> bool) -> Option<&Receipt> {
+        let now = Instant::now();
+        self.receipts.iter().rev().find(|receipt| receipt.expires > now && matches(receipt))
+    }
+
+    fn ticket_canceled(&self, ticket: Uuid) -> bool {
+        matches!(&self.incoming, Some(Incoming::Active(batch)) if batch.ticket == ticket && batch.cancel.is_cancelled())
+            || self.receipt(|receipt| receipt.ticket == Some(ticket)).is_some_and(|receipt| receipt.canceled)
+    }
+
     fn expire_offer(&mut self) {
         if matches!(&self.incoming, Some(Incoming::Pending { decision, .. }) if decision.is_closed())
         {
@@ -63,10 +87,8 @@ impl State {
         if offer.id != id {
             return false;
         }
-        self.last_canceled = Some(id);
         if let Incoming::Active(batch) = incoming {
             batch.cancel.cancel();
-            self.last_canceled_ticket = Some(batch.ticket);
             self.finish_batch();
         } else {
             self.notice = Some(Notice::new(
@@ -74,6 +96,7 @@ impl State {
                 false,
             ));
             self.incoming = None;
+            self.remember_receipt(id, None, Vec::new(), true);
         }
         true
     }

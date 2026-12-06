@@ -115,12 +115,6 @@ impl State {
         {
             return;
         }
-        if saved == total {
-            self.last_received = Some(batch.offer.id);
-        }
-        if canceled {
-            self.last_canceled_ticket = Some(batch.ticket);
-        }
         let text = if saved == total && total == 1 {
             format!("Saved {}.", batch.offer.filename)
         } else if saved == total {
@@ -137,18 +131,14 @@ impl State {
         } else {
             format!("Saved {saved} of {total} files. The rest did not finish.")
         };
-        self.last_files = Some((
-            batch.ticket,
-            batch
-                .slots
-                .iter()
-                .map(|slot| slot.state == FileState::Saved)
-                .collect(),
-        ));
+        let offer = batch.offer.id;
+        let ticket = batch.ticket;
+        let files = batch.slots.iter().map(|slot| slot.state == FileState::Saved).collect();
         let mut notice = Notice::new(text, saved < total && !canceled).with_location(batch.last_saved_entry);
         notice.receive_complete = saved == total;
         self.notice = Some(notice);
         self.incoming = None;
+        self.remember_receipt(offer, Some(ticket), files, canceled);
     }
 
     pub(super) fn save_entry(&mut self, ticket: Uuid, index: usize, path: &std::path::Path) {

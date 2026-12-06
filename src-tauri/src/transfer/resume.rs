@@ -77,7 +77,7 @@ pub(super) async fn chunk(
     {
         let mut state = service.0.lock().unwrap();
         state.finish_batch();
-        let missing = if state.last_canceled_ticket == Some(ticket) {
+        let missing = if state.ticket_canceled(ticket) {
             StatusCode::GONE
         } else {
             StatusCode::PRECONDITION_FAILED
@@ -117,7 +117,7 @@ fn write_chunk(
 ) -> Result<StatusCode, StatusCode> {
     let mut state = service.0.lock().unwrap();
     state.finish_batch();
-    let missing = if state.last_canceled_ticket == Some(ticket) {
+    let missing = if state.ticket_canceled(ticket) {
         StatusCode::GONE
     } else {
         StatusCode::PRECONDITION_FAILED
