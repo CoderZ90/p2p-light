@@ -112,11 +112,16 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                         </p>
                     </li>
                     <li>
-                        <strong>Approve the request</strong>
+                        <strong>Accept or decline the request</strong>
                         <p>
                             Review the incoming offer on the receiver and accept
                             it. On desktop, choose the save location. Both
                             devices can follow the transfer progress.
+                        </p>
+                        <p>
+                            To reject the transfer, choose <b>Decline</b>.
+                            Clicking outside the offer or pressing Escape leaves
+                            it open.
                         </p>
                     </li>
                 </ol>
@@ -135,6 +140,29 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
             </section>
             <section id="help">
                 <h2>Troubleshooting</h2>
+                <details>
+                    <summary>Airpeer couldn’t confirm delivery</summary>
+                    <p>
+                        A connection can drop after the receiver saves a file
+                        but before the sender gets confirmation. The receiver
+                        keeps recent confirmations for five minutes so the
+                        sender can check again after reconnecting. If Airpeer
+                        still can’t confirm delivery, check the receiver’s
+                        <b>History</b> or save folder before sending again.
+                    </p>
+                </details>
+                <details>
+                    <summary>Importing shared files failed on Android</summary>
+                    <p>
+                        If you opened Airpeer from Android’s share menu and
+                        importing failed, choose <b>Use shared file</b> or
+                        <b>Use shared files</b> again in the send dialog.
+                        Airpeer keeps the share available until the files are
+                        added to the queue. If Android has revoked access, go
+                        back to the original app and choose
+                        <b>Share → Airpeer</b> again.
+                    </p>
+                </details>
                 <details>
                     <summary>My device doesn’t appear</summary>
                     <p>
