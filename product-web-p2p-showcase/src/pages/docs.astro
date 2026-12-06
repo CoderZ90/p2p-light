@@ -21,7 +21,8 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
             <a href="#setup">Getting connected</a>
             <a href="#wired">Wired transfers without internet</a>
             <a href="#pair">Your first transfer</a>
-            <a href="#history">Finding received files</a>
+            <a href="#history">Searching transfer history</a>
+            <a href="#receive-sound">Receive sound</a>
             <a href="#help">Troubleshooting</a>
         </aside>
         <article>
@@ -110,6 +111,11 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                             <b>Send</b>. Add up to 24 files, check the queue,
                             and confirm. Enter the code when prompted.
                         </p>
+                        <p>
+                            To remove one file before sending, select it in the
+                            queue and choose <b>Remove file</b> in its preview.
+                            The other files stay in the queue.
+                        </p>
                     </li>
                     <li>
                         <strong>Accept or decline the request</strong>
@@ -129,13 +135,41 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     Both sides can remember the pairing. Future sends in that
                     direction still ask the receiver for approval.
                 </p>
+                <p>
+                    On desktop, the save picker starts in your most recent
+                    receive folder when it’s available. You can choose a
+                    different location before accepting the transfer.
+                </p>
             </section>
             <section id="history">
-                <h2>Finding received files</h2>
+                <h2>Searching transfer history</h2>
                 <p>
-                    Open <b>History</b> to see completed transfers. On desktop,
-                    reopen the received file location. On Android, files stay in
-                    app storage until you choose <b>Save a copy</b>.
+                    Open <b>History</b> and enter part of a filename or either
+                    device’s name in <b>Search history</b>. Use <b>Direction</b>
+                    to show <b>Sent</b>, <b>Received</b>, or <b>All transfers</b>.
+                    Clear the search and select <b>All transfers</b> to see
+                    the full list again.
+                </p>
+                <p>
+                    After receiving files, choose <b>Open folder</b> on desktop
+                    or <b>Save a copy</b> on Android from the completion
+                    notification. You can also find these actions in History.
+                    On Android, received files stay in app storage until you
+                    export a copy.
+                </p>
+            </section>
+            <section id="receive-sound">
+                <h2>Receive sound</h2>
+                <p>
+                    Airpeer plays a short chime after a successful receive.
+                    Select the speaker button in the toolbar to mute or unmute
+                    the chime. Airpeer remembers your choice.
+                </p>
+                <p>
+                    Switch between <b>Devices</b> and <b>History</b> using the
+                    animated tab control. Click outside a settings dialog or
+                    press Escape to dismiss it when no action is in progress.
+                    Airpeer follows your system’s reduced-motion preference.
                 </p>
             </section>
             <section id="help">
