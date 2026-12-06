@@ -59,7 +59,10 @@ impl Store {
     }
 
     pub fn remember_sender(&self, id: Uuid, trust: &ReceiveTrust) -> io::Result<()> {
-        self.write(id, "receive", trust)
+        // This is called only after a fresh code exchange and explicit receiver consent.
+        let path = self.path(id, "receive").ok_or(io::ErrorKind::NotFound)?;
+        stage(&path, trust)?.persist(path).map_err(|error| error.error)?;
+        Ok(())
     }
 
     pub fn forget(&self, id: Uuid) -> io::Result<()> {

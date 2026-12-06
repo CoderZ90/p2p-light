@@ -67,6 +67,18 @@ impl State {
             || self.receipt(|receipt| receipt.ticket == Some(ticket)).is_some_and(|receipt| receipt.canceled)
     }
 
+    fn confirm_pairing_grant(&mut self, ticket: Uuid) -> std::io::Result<()> {
+        let Some(batch) = self.active_batch(ticket) else { return Ok(()); };
+        if let Some((id, secret)) = batch.pairing_grant {
+            let grant = trust::ReceiveTrust { name: batch.offer.sender.clone(), secret };
+            self.trust.remember_sender(id, &grant)?;
+            if let Some(batch) = self.active_batch(ticket) {
+                batch.pairing_grant = None;
+            }
+        }
+        Ok(())
+    }
+
     fn expire_offer(&mut self) {
         if matches!(&self.incoming, Some(Incoming::Pending { decision, .. }) if decision.is_closed())
         {
@@ -448,31 +460,14 @@ impl Transfers {
         } else {
             None
         };
-        let grant_saved =
-            if let Some((peer_id, secret)) = grant.filter(|_| remember && destination.is_some()) {
-                state
-                    .trust
-                    .remember_sender(
-                        peer_id,
-                        &trust::ReceiveTrust {
-                            name: offer.sender.clone(),
-                            secret,
-                        },
-                    )
-                    .map_err(|_| {
-                        "Could not save this pairing. Uncheck Remember this sender to receive once."
-                    })?;
-                true
-            } else {
-                false
-            };
+        let pairing_grant = grant.filter(|_| remember && destination.is_some());
         if let Some(Incoming::Pending {
             offer, decision, ..
         }) = state.incoming.take()
         {
             if let Some(paths) = paths {
                 let ticket = Uuid::new_v4();
-                let acceptance = if grant_saved {
+                let acceptance = if pairing_grant.is_some() {
                     wire::Acceptance::Remembered { ticket }
                 } else {
                     wire::Acceptance::Once(ticket)
@@ -480,7 +475,10 @@ impl Transfers {
                 if decision.send(Some(acceptance)).is_err() {
                     return Err("The sender disconnected. Ask them to try again.".into());
                 }
-                state.incoming = Some(Incoming::Active(batch::Batch::new(offer, ticket, paths)));
+                let mut batch = batch::Batch::new(offer, ticket, paths);
+                // The first upload proves the sender received the secret acceptance ticket.
+                batch.pairing_grant = pairing_grant;
+                state.incoming = Some(Incoming::Active(batch));
             } else {
                 let _ = decision.send(None);
             }

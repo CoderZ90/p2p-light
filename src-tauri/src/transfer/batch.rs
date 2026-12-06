@@ -47,6 +47,7 @@ pub(super) struct Batch {
     pub deadline: Instant,
     pub last_saved_entry: Option<Uuid>,
     pub error: Option<String>,
+    pub pairing_grant: Option<(Uuid, super::trust::Secret)>,
 }
 
 impl Batch {
@@ -72,6 +73,7 @@ impl Batch {
             deadline: Instant::now() + window,
             last_saved_entry: None,
             error: None,
+            pairing_grant: None,
         }
     }
 

@@ -319,6 +319,12 @@ async fn upload_file(
         if state.ticket_canceled(ticket) {
             return Err(StatusCode::GONE);
         }
+        if !state.active_batch(ticket).is_some_and(|batch| {
+            batch.slots.get(index).is_some_and(|slot| slot.state == FileState::Waiting && slot.checkpoint.is_none())
+        }) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        state.confirm_pairing_grant(ticket).map_err(|_| StatusCode::INSUFFICIENT_STORAGE)?;
         let batch = state.active_batch(ticket).ok_or(StatusCode::FORBIDDEN)?;
         if batch.cancel.is_cancelled() {
             return Err(StatusCode::GONE);
