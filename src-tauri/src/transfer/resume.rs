@@ -46,7 +46,8 @@ pub(super) async fn offset(
                         return Json(slot.checkpoint.as_ref().map_or(0, |(_, offset)| *offset))
                             .into_response();
                     }
-                    _ => return StatusCode::CONFLICT.into_response(),
+                    FileState::Writing => return StatusCode::TOO_MANY_REQUESTS.into_response(),
+                    FileState::Failed => return StatusCode::CONFLICT.into_response(),
                 }
             }
         }
@@ -115,48 +116,67 @@ fn write_chunk(
     start: u64,
     bytes: Bytes,
 ) -> Result<StatusCode, StatusCode> {
-    let mut state = service.0.lock().unwrap();
-    state.finish_batch();
-    let missing = if state.ticket_canceled(ticket) {
-        StatusCode::GONE
-    } else {
-        StatusCode::PRECONDITION_FAILED
+    let (destination, size, previous) = {
+        let mut state = service.0.lock().unwrap();
+        state.finish_batch();
+        let missing = if state.ticket_canceled(ticket) {
+            StatusCode::GONE
+        } else {
+            StatusCode::PRECONDITION_FAILED
+        };
+        let batch = state.active_batch(ticket).ok_or(missing)?;
+        if !batch.offer.sender_verified || batch.cancel.is_cancelled() {
+            return Err(StatusCode::GONE);
+        }
+        let slot = batch.slots.get_mut(index).ok_or(StatusCode::BAD_REQUEST)?;
+        if slot.state == FileState::Writing {
+            return Err(StatusCode::TOO_MANY_REQUESTS);
+        }
+        let size = batch.offer.files[index].size;
+        if slot.state != FileState::Waiting
+            || start != slot.checkpoint.as_ref().map_or(0, |(_, offset)| *offset)
+            || start > size
+            || bytes.len() as u64 != (size - start).min(CHUNK_SIZE as u64)
+        {
+            return Err(StatusCode::CONFLICT);
+        }
+        slot.state = FileState::Writing;
+        (slot.path.clone(), size, slot.checkpoint.take())
     };
-    let batch = state.active_batch(ticket).ok_or(missing)?;
-    if !batch.offer.sender_verified || batch.cancel.is_cancelled() {
+
+    let end = start + bytes.len() as u64;
+    let mut staged = previous.map(|(file, _)| file);
+    let written = (|| {
+        if staged.is_none() {
+            let folder = destination
+                .parent()
+                .ok_or(std::io::ErrorKind::InvalidInput)?;
+            staged = Some(tempfile::NamedTempFile::new_in(folder)?);
+        }
+        let output = staged.as_mut().unwrap().as_file_mut();
+        output.seek(SeekFrom::Start(start))?;
+        output.write_all(&bytes)?;
+        if end == size {
+            output.sync_all()?;
+        }
+        Ok::<(), std::io::Error>(())
+    })();
+
+    // Recheck cancellation before acknowledging the chunk or publishing the file.
+    let mut state = service.0.lock().unwrap();
+    let batch = state.active_batch(ticket).ok_or(StatusCode::GONE)?;
+    let slot = &mut batch.slots[index];
+    slot.state = FileState::Waiting;
+    if batch.cancel.is_cancelled() {
+        state.finish_batch();
         return Err(StatusCode::GONE);
     }
-    let slot = batch.slots.get_mut(index).ok_or(StatusCode::BAD_REQUEST)?;
-    if slot.state != FileState::Waiting {
-        return Err(StatusCode::CONFLICT);
+    if written.is_err() {
+        slot.checkpoint = staged.map(|file| (file, start));
+        return Err(StatusCode::INSUFFICIENT_STORAGE);
     }
-    let size = batch.offer.files[index].size;
-    if start != slot.checkpoint.as_ref().map_or(0, |(_, offset)| *offset)
-        || start > size
-        || bytes.len() as u64 != (size - start).min(CHUNK_SIZE as u64)
-    {
-        return Err(StatusCode::CONFLICT);
-    }
-    let no_space = |_| StatusCode::INSUFFICIENT_STORAGE;
-    if slot.checkpoint.is_none() {
-        let directory = slot
-            .path
-            .parent()
-            .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-        slot.checkpoint = Some((
-            tempfile::NamedTempFile::new_in(directory).map_err(no_space)?,
-            0,
-        ));
-    }
-    let (staged, checkpoint) = slot.checkpoint.as_mut().unwrap();
-    let output = staged.as_file_mut();
-    output.seek(SeekFrom::Start(start)).map_err(no_space)?;
-    output.write_all(&bytes).map_err(no_space)?;
-    let end = start + bytes.len() as u64;
+    let staged = staged.unwrap();
     if end == size {
-        output.sync_all().map_err(no_space)?;
-        let destination = slot.path.clone();
-        let (staged, _) = slot.checkpoint.take().unwrap();
         if let Err(error) = staged.persist_noclobber(&destination) {
             slot.state = FileState::Failed;
             batch.error = Some(
@@ -174,7 +194,7 @@ fn write_chunk(
         state.save_entry(ticket, index, &destination);
         return Ok(StatusCode::CREATED);
     }
-    *checkpoint = end;
+    slot.checkpoint = Some((staged, end));
     batch.meter.start();
     batch.meter.add_bytes(bytes.len());
     batch.deadline = Instant::now() + wire::RESUME_WINDOW;
@@ -231,6 +251,7 @@ pub(super) async fn send(
                         confirmed = offset;
                         reconnect = false;
                     }
+                    StatusCode::TOO_MANY_REQUESTS => {}
                     _ => return Err("The receiver could not resume this file.".into()),
                 },
                 Err(_) => {}
