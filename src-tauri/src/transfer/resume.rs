@@ -383,6 +383,7 @@ mod tests {
             receiver.clone(),
             ticket,
             0,
+            0,
             Bytes::from_static(b"a"),
             |file, start, bytes, final_chunk| {
                 assert!(
