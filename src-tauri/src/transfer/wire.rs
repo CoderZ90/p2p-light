@@ -1,6 +1,6 @@
 use super::{
     batch::{self, FileSpec, FileState, PARALLEL_FILES},
-    batch_label, history, pair, tls, trust, Draft, Incoming, Notice, Offer, SendJob, SendResult,
+    batch_label, destination, history, pair, tls, trust, Draft, Incoming, Notice, Offer, SendJob, SendResult,
     Transfers,
 };
 use crate::discovery::{protocol::Device, TransferPeer};
@@ -319,7 +319,7 @@ async fn upload_file(
     index: usize,
     body: Body,
 ) -> Result<StatusCode, StatusCode> {
-    let (cancel, destination, file) = {
+    let (cancel, destination, file, keep_both) = {
         let mut state = service.0.lock().unwrap();
         state.finish_batch();
         if state.ticket_canceled(ticket) {
@@ -354,6 +354,7 @@ async fn upload_file(
             batch.cancel.clone(),
             slot.path.clone(),
             batch.offer.files[index].clone(),
+            batch.keep_both,
         )
     };
     let mut job = ReceiveJob {
@@ -408,8 +409,8 @@ async fn upload_file(
     if cancel.is_cancelled() {
         return Err(StatusCode::GONE);
     }
-    staged.persist_noclobber(&destination).map_err(|error| {
-        if error.error.kind() == std::io::ErrorKind::AlreadyExists {
+    let destination = destination::publish(staged, &destination, keep_both).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
             job.notice = format!(
                 "Could not save {}. A file already exists at that location.",
                 file.filename

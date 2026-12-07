@@ -48,6 +48,7 @@ pub(super) struct Batch {
     pub last_saved_entry: Option<Uuid>,
     pub error: Option<String>,
     pub pairing_grant: Option<(Uuid, super::trust::Secret)>,
+    pub keep_both: bool,
 }
 
 impl Batch {
@@ -74,6 +75,7 @@ impl Batch {
             last_saved_entry: None,
             error: None,
             pairing_grant: None,
+            keep_both: false,
         }
     }
 
