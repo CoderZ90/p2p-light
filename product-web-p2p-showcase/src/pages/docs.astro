@@ -23,6 +23,7 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
             <a href="#pair">Your first transfer</a>
             <a href="#history">Searching transfer history</a>
             <a href="#receive-sound">Receive sound</a>
+            <a href="#performance">Performance and motion</a>
             <a href="#help">Troubleshooting</a>
         </aside>
         <article>
@@ -129,6 +130,15 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                             Clicking outside the offer or pressing Escape leaves
                             it open.
                         </p>
+                        <p>
+                            On desktop, check <b>Keep both if a filename already
+                            exists</b>, then select <b>Accept and choose folder</b>.
+                            If your chosen folder already contains
+                            <code>report.pdf</code>, Airpeer keeps it and saves
+                            the incoming file as <code>report (1).pdf</code> or
+                            the next available number. This also works when a
+                            transfer resumes.
+                        </p>
                     </li>
                 </ol>
                 <p>
@@ -147,15 +157,22 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     Open <b>History</b> and enter part of a filename or either
                     device’s name in <b>Search history</b>. Use <b>Direction</b>
                     to show <b>Sent</b>, <b>Received</b>, or <b>All transfers</b>.
-                    Clear the search and select <b>All transfers</b> to see
-                    the full list again.
+                    Airpeer remembers both filters when you switch tabs or
+                    restart the app. Clear the search and select
+                    <b>All transfers</b> to see the full list again.
                 </p>
                 <p>
-                    After receiving files, choose <b>Open folder</b> on desktop
-                    or <b>Save a copy</b> on Android from the completion
-                    notification. You can also find these actions in History.
-                    On Android, received files stay in app storage until you
-                    export a copy.
+                    On desktop, use <b>Show in folder</b> next to a received
+                    file in <b>History</b> to select the exact file in your file
+                    manager. If it was part of a batch, expand the batch first.
+                    For older entries or when the file can’t be selected,
+                    Airpeer opens the saved folder when it’s available.
+                </p>
+                <p>
+                    On Android, use <b>Save a copy</b> next to the file in
+                    <b>History</b> and choose where to export it in Android’s
+                    Files picker. These actions are also available in the receive
+                    completion notification.
                 </p>
             </section>
             <section id="receive-sound">
@@ -164,6 +181,17 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     Airpeer plays a short chime after a successful receive.
                     Select the speaker button in the toolbar to mute or unmute
                     the chime. Airpeer remembers your choice.
+                </p>
+            </section>
+            <section id="performance">
+                <h2>Performance and motion</h2>
+                <p>
+                    In 0.1.17 on Windows and Android, device and transfer data
+                    load in the background so startup and dialogs stay
+                    responsive. History shows its saved results immediately when
+                    you return and refreshes as transfers are recorded. Tab
+                    switches animate only the changing panel, and rapid theme
+                    switches use your latest choice.
                 </p>
                 <p>
                     Switch between <b>Devices</b> and <b>History</b> using the
