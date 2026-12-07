@@ -53,7 +53,7 @@ async fn transfer_snapshot(state: tauri::State<'_, Transfers>) -> Result<Transfe
 }
 
 #[tauri::command]
-fn share_device_code(state: tauri::State<'_, Transfers>) -> Result<String, String> {
+async fn share_device_code(state: tauri::State<'_, Transfers>) -> Result<String, String> {
     state.share_code()
 }
 
@@ -80,12 +80,12 @@ async fn trust_status(
 }
 
 #[tauri::command]
-fn forget_device(state: tauri::State<'_, Transfers>, peer_id: Uuid) -> Result<(), String> {
+async fn forget_device(state: tauri::State<'_, Transfers>, peer_id: Uuid) -> Result<(), String> {
     state.forget_device(peer_id)
 }
 
 #[tauri::command]
-fn paired_devices(state: tauri::State<'_, Transfers>) -> Result<Vec<PairedDevice>, String> {
+async fn paired_devices(state: tauri::State<'_, Transfers>) -> Result<Vec<PairedDevice>, String> {
     state.paired_devices()
 }
 
@@ -344,13 +344,13 @@ async fn send_file(
 }
 
 #[tauri::command]
-fn cancel_send(state: tauri::State<'_, Transfers>, id: Uuid) -> bool {
-    state.cancel_send(id)
+async fn cancel_send(state: tauri::State<'_, Transfers>, id: Uuid) -> Result<bool, String> {
+    Ok(state.cancel_send(id))
 }
 
 #[tauri::command]
-fn cancel_receive(state: tauri::State<'_, Transfers>, id: Uuid) -> bool {
-    state.cancel_receive(id)
+async fn cancel_receive(state: tauri::State<'_, Transfers>, id: Uuid) -> Result<bool, String> {
+    Ok(state.cancel_receive(id))
 }
 
 #[cfg(desktop)]
