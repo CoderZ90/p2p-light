@@ -21,6 +21,8 @@ pub struct Entry {
     pub(super) batch_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) saved_directory: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    saved_filename: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -51,6 +53,7 @@ impl Entry {
                 .as_secs(),
             batch_id: None,
             saved_directory: None,
+            saved_filename: None,
         }
     }
 
@@ -64,6 +67,7 @@ impl Entry {
             .parent()
             .filter(|dir| dir.is_absolute() && dir.to_str().is_some())
             .map(Path::to_owned);
+        self.saved_filename = file.file_name().and_then(|name| name.to_str()).map(str::to_owned);
         self
     }
 }
@@ -113,11 +117,22 @@ impl History {
         self.entries.iter().find_map(|entry| entry.saved_directory.clone())
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(desktop, target_os = "android", test))]
     pub fn saved_file(&self, id: Uuid) -> Option<PathBuf> {
         let entry = self.entries.iter().find(|entry| entry.id == id)?;
-        super::wire::valid_filename(&entry.filename).then_some(())?;
-        Some(entry.saved_directory.as_ref()?.join(&entry.filename))
+        // Android always stored legacy receives under the offered filename.
+        let name = entry.saved_filename.as_deref().or_else(|| {
+            (cfg!(target_os = "android") && super::wire::valid_filename(&entry.filename))
+                .then_some(entry.filename.as_str())
+        })?;
+        let mut components = Path::new(name).components();
+        if !matches!(components.next(), Some(std::path::Component::Normal(part)) if part == name)
+            || components.next().is_some()
+        {
+            return None;
+        }
+        let directory = entry.saved_directory.as_ref().filter(|path| path.is_absolute())?;
+        Some(directory.join(name))
     }
 
     #[cfg(any(desktop, test))]

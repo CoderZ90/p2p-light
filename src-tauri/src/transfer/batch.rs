@@ -120,7 +120,9 @@ impl State {
             return;
         }
         let text = if saved == total && total == 1 {
-            format!("Saved {}.", batch.offer.filename)
+            let filename = batch.slots[0].path.file_name()
+                .and_then(|name| name.to_str()).unwrap_or(&batch.offer.filename);
+            format!("Saved {filename}.")
         } else if saved == total {
             format!("Saved all {total} files.")
         } else if canceled && saved == 0 {
@@ -161,6 +163,7 @@ impl State {
         .with_transfer(batch.offer.id)
         .with_location(path);
         batch.last_saved_entry = entry.saved_directory.as_ref().map(|_| entry.id);
+        batch.slots[index].path = path.to_owned();
         batch.slots[index].state = FileState::Saved;
         batch.deadline = Instant::now()
             + if batch.offer.sender_verified {
