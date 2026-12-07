@@ -45,8 +45,11 @@ async fn discovery_snapshot(state: tauri::State<'_, Shared>) -> Result<Snapshot,
 }
 
 #[tauri::command]
-fn transfer_snapshot(state: tauri::State<'_, Transfers>) -> TransferSnapshot {
-    state.snapshot()
+async fn transfer_snapshot(state: tauri::State<'_, Transfers>) -> Result<TransferSnapshot, String> {
+    let service = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.snapshot())
+        .await
+        .map_err(|_| "Could not read transfer status.".into())
 }
 
 #[tauri::command]
@@ -55,8 +58,11 @@ fn share_device_code(state: tauri::State<'_, Transfers>) -> Result<String, Strin
 }
 
 #[tauri::command]
-fn transfer_history(state: tauri::State<'_, Transfers>) -> HistorySnapshot {
-    state.history()
+async fn transfer_history(state: tauri::State<'_, Transfers>) -> Result<HistorySnapshot, String> {
+    let service = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.history())
+        .await
+        .map_err(|_| "Could not read transfer history.".into())
 }
 
 #[tauri::command]
