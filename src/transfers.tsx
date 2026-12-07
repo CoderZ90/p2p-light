@@ -240,7 +240,7 @@ export function IncomingOffer({
     const [handled, setHandled] = useState(false);
     const [failure, setFailure] = useState('');
     const [remember, setRemember] = useState(false);
-    const [keepBoth, setKeepBoth] = useState(false);
+    const [duplicates, setDuplicates] = useState<'choose' | 'keep' | 'skip'>('choose');
 
     async function decide(accept: boolean) {
         if (action) return;
@@ -252,7 +252,10 @@ export function IncomingOffer({
                     offerId: offer.id,
                     accept,
                     remember: accept && remember,
-                    ...(!isAndroid && { keepBoth: accept && keepBoth }),
+                    ...(!isAndroid && {
+                        keepBoth: accept && duplicates === 'keep',
+                        skipIdentical: accept && duplicates === 'skip',
+                    }),
                 })
             )
                 setHandled(true);
@@ -287,11 +290,24 @@ export function IncomingOffer({
             </ul>}
             {isAndroid && <p>Find received files in History and save a copy using Android’s Files picker.</p>}
             {!isAndroid && (
-                <label className="pairing-choice">
-                    <input type="checkbox" checked={keepBoth} disabled={action !== null}
-                        onChange={event => setKeepBoth(event.currentTarget.checked)} />
-                    <span>Keep both if a filename already exists<small>Airpeer adds a number to the incoming filename.</small></span>
-                </label>
+                <fieldset className="duplicate-policy" disabled={action !== null}>
+                    <legend>If a filename already exists</legend>
+                    <label className="pairing-choice">
+                        <input type="radio" name="duplicates" checked={duplicates === 'choose'}
+                            onChange={() => setDuplicates('choose')} />
+                        <span>Choose a different location</span>
+                    </label>
+                    <label className="pairing-choice">
+                        <input type="radio" name="duplicates" checked={duplicates === 'keep'}
+                            onChange={() => setDuplicates('keep')} />
+                        <span>Keep both<small>Add a number to the incoming filename.</small></span>
+                    </label>
+                    <label className="pairing-choice">
+                        <input type="radio" name="duplicates" checked={duplicates === 'skip'}
+                            onChange={() => setDuplicates('skip')} />
+                        <span>Skip identical files<small>Keep both when contents differ or the sender uses an older Airpeer version.</small></span>
+                    </label>
+                </fieldset>
             )}
             {offer.can_remember && (
                 <label className="pairing-choice">
@@ -323,7 +339,7 @@ export function IncomingOffer({
                 >
                     {action === 'accept'
                         ? 'Choosing location…'
-                        : isAndroid ? 'Accept' : multiple || keepBoth ? 'Accept and choose folder' : 'Accept and save'}
+                        : isAndroid ? 'Accept' : multiple || duplicates !== 'choose' ? 'Accept and choose folder' : 'Accept and save'}
                 </button>
             </div>
         </Dialog>

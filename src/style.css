@@ -1115,6 +1115,14 @@ code {
   background: var(--well);
   cursor: pointer;
 }
+.duplicate-policy {
+  display: grid;
+  gap: 6px;
+}
+.duplicate-policy legend {
+  margin-bottom: 6px;
+  font-weight: 650;
+}
 .pairing-choice input {
   margin-top: 2px;
   width: 18px;
