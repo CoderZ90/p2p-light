@@ -362,6 +362,7 @@ async fn decide_transfer(
     accept: bool,
     remember: bool,
     keep_both: Option<bool>,
+    skip_identical: Option<bool>,
 ) -> Result<bool, String> {
     if !accept {
         state.decide(offer_id, None, false)?;
@@ -375,8 +376,10 @@ async fn decide_transfer(
         dialog = dialog.set_directory(folder);
     }
     let keep_both = keep_both.unwrap_or(false);
+    let skip_identical = skip_identical.unwrap_or(false);
+    let choose_folder = keep_both || skip_identical || offer.files.len() > 1;
     let multiple = offer.files.len() > 1;
-    let location = if multiple || keep_both {
+    let location = if choose_folder {
         dialog
             .set_title("Choose where to save incoming files")
             .pick_folder()
@@ -390,10 +393,10 @@ async fn decide_transfer(
     };
     if let Some(location) = location {
         let mut path = location.path().to_owned();
-        if keep_both && !multiple {
+        if choose_folder && !multiple {
             path.push(&offer.filename);
         }
-        state.decide_with_conflicts(offer_id, Some(path), remember, keep_both, false)?;
+        state.decide_with_conflicts(offer_id, Some(path), remember, keep_both, skip_identical)?;
         return Ok(true);
     }
     Ok(false)
