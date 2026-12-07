@@ -1,5 +1,5 @@
 // Run npm run build, then set AIRPEER_TEST_CHROME to a Chromium executable.
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -11,6 +11,20 @@ const script = `
 <script>
 let declines = 0;
 let accepted;
+let historyReads = 0;
+let historyRevision = 1;
+let tabCapture;
+const startTransition = document.startViewTransition?.bind(document);
+if (startTransition) {
+    document.startViewTransition = options => {
+        const transition = startTransition(options);
+        if (options?.types?.includes('airpeer-view')) {
+            tabCapture = transition.ready.then(() => getComputedStyle(document.documentElement).viewTransitionName);
+            tabCapture.catch(() => {});
+        }
+        return transition;
+    };
+}
 let offer = {
     id: 'incoming', sender: 'Another device', filename: 'test.txt', size: 1,
     files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false,
@@ -21,7 +35,8 @@ window.__TAURI_INTERNALS__ = {
     transformCallback: () => 1,
     async invoke(command, args) {
         if (command === 'transfer_snapshot') {
-            return { code: null, error: null, offer, receiving: null, sending: null, notice: null };
+            return { code: null, error: null, offer, receiving: null, sending: null,
+                notice: null, history_revision: historyRevision };
         }
         if (command === 'discovery_snapshot') {
             return { local: null, active: true, error: null, peers: [] };
@@ -37,8 +52,10 @@ window.__TAURI_INTERNALS__ = {
             return true;
         }
         if (command === 'transfer_history') {
+            historyReads++;
             return { entries: [{
-                id: 'received', filename: 'test.txt', saved_filename: 'test (1).txt',
+                id: 'received', filename: 'test.txt',
+                saved_filename: historyRevision === 2 ? 'test updated (1).txt' : 'test (1).txt',
                 saved_directory: 'fixture', size: 1, from: 'Another device', to: 'This device',
                 direction: 'received', timestamp: 0,
             }], error: null };
@@ -47,14 +64,16 @@ window.__TAURI_INTERNALS__ = {
     },
 };
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const android = /Android/i.test(navigator.userAgent);
+const fileAction = android ? 'Save a copy' : 'Show in folder';
 const button = name => [...document.querySelectorAll('button')].find(item => item.textContent.trim() === name);
 async function waitFor(find) {
-    for (let i = 0; i < 35; i++) {
+    for (let i = 0; i < 70; i++) {
         const found = find();
         if (found) return found;
         await delay(25);
     }
-    throw new Error('Timed out waiting for the requested app state');
+    throw new Error('Timed out waiting for ' + find);
 }
 window.addEventListener('load', async () => {
     try {
@@ -71,33 +90,51 @@ window.addEventListener('load', async () => {
         if (!dialog.open || declines !== 0) throw new Error('The offer was implicitly declined');
         const decline = [...dialog.querySelectorAll('button')].find(button => button.textContent.trim() === 'Decline');
         decline.click();
-        await delay(30);
-        if (dialog.isConnected || declines !== 1) throw new Error('Explicit decline did not close the offer');
+        await waitFor(() => !dialog.isConnected && declines === 1);
         await delay(600);
         offer = {
             id: 'keep-both', sender: 'Another device', filename: 'test.txt', size: 1,
             files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false,
         };
-        const keepBoth = await waitFor(() => document.querySelector('#incoming-title + p ~ label input[type=checkbox]'));
-        keepBoth.click();
-        (await waitFor(() => button('Accept and choose folder'))).click();
-        if (accepted?.offerId !== 'keep-both' || accepted.keepBoth !== true) throw new Error('Keep both did not reach the save command');
+        if (!android) {
+            const keepBoth = await waitFor(() => document.querySelector('#incoming-title + p ~ label input[type=checkbox]'));
+            keepBoth.click();
+        }
+        (await waitFor(() => button(android ? 'Accept' : 'Accept and choose folder'))).click();
+        if (accepted?.offerId !== 'keep-both' || (!android && accepted.keepBoth !== true)) throw new Error('The incoming choice did not reach the save command');
 
         button('History').click();
         const search = await waitFor(() => document.querySelector('.history-filters input'));
+        if (tabCapture && await tabCapture !== 'none') throw new Error('Tab navigation still captures the whole window');
         const direction = document.querySelector('.history-filters select');
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, '(1)');
         search.dispatchEvent(new Event('input', { bubbles: true }));
         direction.value = 'received';
         direction.dispatchEvent(new Event('change', { bubbles: true }));
-        await waitFor(() => document.querySelector('button[aria-label="Show in folder for test (1).txt"]'));
+        await waitFor(() => document.querySelector('button[aria-label="' + fileAction + ' for test (1).txt"]'));
         button('Devices').click();
-        await waitFor(() => !document.querySelector('.history-filters'));
+        await waitFor(() => !document.querySelector('.history:not([hidden])'));
         button('History').click();
-        const restored = await waitFor(() => document.querySelector('.history-filters input'));
+        await waitFor(() => document.querySelector('.history:not([hidden])'));
+        const restored = document.querySelector('.history-filters input');
+        if (!restored || historyReads !== 1) throw new Error('Reopening unchanged History should show cached rows without another native read');
         const saved = JSON.parse(localStorage.getItem('airpeer-history-filters'));
         if (restored.value !== '(1)' || document.querySelector('.history-filters select').value !== 'received' ||
             saved.search !== '(1)' || saved.direction !== 'received') throw new Error('History did not remember the filters');
+        historyRevision++;
+        await waitFor(() => document.querySelector('button[aria-label="' + fileAction + ' for test updated (1).txt"]'));
+        if (historyReads !== 2) throw new Error('A completed transfer should refresh cached History once');
+
+        const currentTheme = document.documentElement.dataset.theme;
+        const otherTheme = currentTheme === 'dark' ? 'Light theme' : 'Dark theme';
+        document.querySelector('button[aria-label="' + otherTheme + '"]').click();
+        await waitFor(() => document.documentElement.dataset.theme !== currentTheme);
+        const previousTheme = currentTheme === 'dark' ? 'Dark theme' : 'Light theme';
+        document.querySelector('button[aria-label="' + previousTheme + '"]').click();
+        document.querySelector('button[aria-label="' + otherTheme + '"]').click();
+        await delay(550);
+        await waitFor(() => document.querySelector('button[aria-label="' + otherTheme + '"][aria-pressed="true"]'));
+        if (android && document.documentElement.clientWidth !== 390) throw new Error('Android layout did not use the mobile viewport');
         document.documentElement.dataset.test = 'pass';
     } catch (error) {
         document.documentElement.dataset.test = String(error);
@@ -107,14 +144,68 @@ window.addEventListener('load', async () => {
 const html = readFileSync('dist/index.html', 'utf8').replaceAll('="/assets/', '="./assets/');
 writeFileSync(fixture, html.replace('<head>', '<head>' + script), { flag: 'wx' });
 try {
-    const output = execFileSync(chrome, [
-        '--headless', '--disable-gpu', '--allow-file-access-from-files',
-        '--force-prefers-reduced-motion', '--virtual-time-budget=3500', '--dump-dom',
-        pathToFileURL(fixture).href,
-    ], { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'] });
-    const result = output.match(/<html[^>]+data-test="([^"]+)"/)?.[1];
-    if (result !== 'pass') throw new Error(result ?? 'Browser did not report a result.');
-    console.log('Incoming offer actions, saved filenames, and History filters passed.');
+    for (const [profile, flags, mobile] of [
+        ['Desktop', []],
+        ['Desktop reduced motion', ['--force-prefers-reduced-motion']],
+        ['Android layout', ['--user-agent=Mozilla/5.0 (Linux; Android 14) Mobile Safari/537.36'], true],
+    ]) {
+        const child = spawn(chrome, [
+            '--headless', '--disable-gpu', '--allow-file-access-from-files',
+            '--remote-debugging-port=0', ...flags, pathToFileURL(fixture).href,
+        ], { stdio: ['ignore', 'ignore', 'pipe'] });
+        let socket;
+        const timeout = AbortSignal.timeout(20000);
+        try {
+            const port = await new Promise((resolve, reject) => {
+                timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
+                child.once('error', reject);
+                child.once('exit', code => reject(new Error('Chromium exited with code ' + code)));
+                child.stderr.on('data', chunk => {
+                    const address = chunk.toString().match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);
+                    if (address) resolve(address[1]);
+                });
+            });
+            const pages = await fetch('http://127.0.0.1:' + port + '/json', { signal: timeout }).then(response => response.json());
+            socket = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
+            const result = await new Promise((resolve, reject) => {
+                function readResult() {
+                    if (socket.readyState !== WebSocket.OPEN || timeout.aborted) return;
+                    socket.send(JSON.stringify({
+                        id: 1,
+                        method: 'Runtime.evaluate',
+                        params: { expression: 'document.documentElement?.dataset.test' },
+                    }));
+                }
+                timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
+                socket.addEventListener('error', () => reject(new Error('Cannot connect to Chromium')), { once: true });
+                socket.addEventListener('message', event => {
+                    const message = JSON.parse(event.data);
+                    if (message.id === 2) {
+                        if (message.error) reject(new Error(message.error.message));
+                        else readResult();
+                        return;
+                    }
+                    if (message.id !== 1) return;
+                    const value = message.result?.result?.value;
+                    if (value) resolve(value);
+                    else setTimeout(readResult, 25);
+                });
+                socket.addEventListener('open', () => {
+                    if (!mobile) return readResult();
+                    socket.send(JSON.stringify({
+                        id: 2,
+                        method: 'Emulation.setDeviceMetricsOverride',
+                        params: { width: 390, height: 844, deviceScaleFactor: 1, mobile: true },
+                    }));
+                }, { once: true });
+            });
+            if (result !== 'pass') throw new Error(profile + ': ' + (result ?? 'Browser did not report a result.'));
+            console.log(profile + ' passed incoming offers, cached History, and theme switching.');
+        } finally {
+            socket?.close();
+            child.kill();
+        }
+    }
 } finally {
     unlinkSync(fixture);
 }
