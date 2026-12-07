@@ -67,6 +67,43 @@ pub(super) enum Acceptance {
 
 const DUPLICATE_CHECKS: &str = "airpeer-duplicate-checks";
 
+fn duplicate_indexes(value: Option<&reqwest::header::HeaderValue>, count: usize) -> [bool; batch::MAX_FILES] {
+    let mut checks = [false; batch::MAX_FILES];
+    if let Some(value) = value.and_then(|value| value.to_str().ok()).filter(|value| value.len() <= 72) {
+        for index in value.split(',').filter_map(|index| index.parse::<usize>().ok()) {
+            if index < count {
+                checks[index] = true;
+            }
+        }
+    }
+    checks
+}
+
+async fn check_duplicate(
+    client: &reqwest::Client,
+    url: &str,
+    receipt: &str,
+    draft: &Draft,
+) -> Result<bool, String> {
+    let Ok(digest) = timeout(super::duplicate::HASH_TIMEOUT, draft.digest()).await else {
+        return Ok(false);
+    };
+    let response = client.post(url)
+        .timeout(super::duplicate::HASH_TIMEOUT + Duration::from_secs(5))
+        .json(&digest?)
+        .send()
+        .await;
+    match response.map(|response| response.status()) {
+        Ok(StatusCode::CREATED) => Ok(true),
+        Ok(StatusCode::NO_CONTENT | StatusCode::NOT_FOUND | StatusCode::PRECONDITION_FAILED) => Ok(false),
+        Ok(status) => Err(format!("Could not check the receiving file ({status}).")),
+        Err(_) => match client.get(receipt).timeout(Duration::from_secs(3)).send().await {
+            Ok(response) if response.status() == StatusCode::CREATED => Ok(true),
+            _ => Err("Could not confirm whether the receiver already has this file. Check the receiver before retrying.".into()),
+        },
+    }
+}
+
 pub(super) struct Approval {
     pub acceptance: Acceptance,
     pub duplicate_checks: Vec<usize>,
@@ -617,6 +654,7 @@ pub async fn send(
             }
             status => return Err(format!("The receiver rejected the request ({status}).")),
         }
+        let duplicate_checks = duplicate_indexes(response.headers().get(DUPLICATE_CHECKS), files.len());
         let ticket = match small_json(response).await? {
             Acceptance::Once(ticket) => ticket,
             Acceptance::Remembered { ticket } if remember_sender.is_some() => {
@@ -661,6 +699,13 @@ pub async fn send(
                 format!("{base}/offer/{challenge}")
             };
             async move {
+                if duplicate_checks[index] {
+                    let url = format!("{base}/duplicate/{ticket}/{index}");
+                    match check_duplicate(client, &url, &receipt, &files[index]).await {
+                        Ok(false) => {}
+                        result => return (index, result),
+                    }
+                }
                 (
                     index,
                     if paired {
