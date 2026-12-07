@@ -721,10 +721,36 @@ export function FolderAction({ historyId, notify, filename, labeled = false }: {
     );
 }
 
-export function TransferHistory({ revision, notify }: { revision: string; notify: Notify }) {
+const historyFilterPreference = 'airpeer-history-filters';
+
+export function useHistoryFilters() {
+    const [filters, setFilters] = useState(() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(historyFilterPreference) ?? 'null');
+            return {
+                search: typeof saved?.search === 'string' ? saved.search : '',
+                direction: saved?.direction === 'sent' || saved?.direction === 'received'
+                    ? saved.direction as string : 'all',
+            };
+        } catch {
+            return { search: '', direction: 'all' };
+        }
+    });
+    useEffect(() => {
+        try {
+            localStorage.setItem(historyFilterPreference, JSON.stringify(filters));
+        } catch {
+            // The current session still remembers the filters.
+        }
+    }, [filters]);
+    return { filters, setFilters };
+}
+
+export function TransferHistory({
+    revision, notify, filters, setFilters,
+}: { revision: string; notify: Notify } & ReturnType<typeof useHistoryFilters>) {
     const [history, setHistory] = useState<History | null>(null);
-    const [search, setSearch] = useState('');
-    const [direction, setDirection] = useState('all');
+    const { search, direction } = filters;
     useEffect(() => {
         let active = true;
         invoke<History>('transfer_history').then(
@@ -759,8 +785,8 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
             {history && history.entries.length > 0 && (
                 <div className="vpn-fields history-filters" role="search" aria-label="Transfer history">
                     <label>Search history<input type="search" value={search}
-                        placeholder="File or device name" onChange={event => setSearch(event.target.value)} /></label>
-                    <label>Direction<select value={direction} onChange={event => setDirection(event.target.value)}>
+                        placeholder="File or device name" onChange={event => setFilters({ ...filters, search: event.target.value })} /></label>
+                    <label>Direction<select value={direction} onChange={event => setFilters({ ...filters, direction: event.target.value })}>
                         <option value="all">All transfers</option>
                         <option value="sent">Sent</option>
                         <option value="received">Received</option>

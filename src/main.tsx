@@ -21,6 +21,7 @@ import {
     ReceiveProgress,
     SendTransfer,
     TransferHistory,
+    useHistoryFilters,
     FolderAction,
     isAndroid,
     type Notice,
@@ -182,6 +183,7 @@ function App() {
         };
     }, []);
     const [view, setView] = useState<'devices' | 'history'>('devices');
+    const historyFilters = useHistoryFilters();
     const requestedView = useRef(view);
     const [sentCount, setSentCount] = useState(0);
     const [toast, setToast] = useState<(Notice & { id: number }) | null>(null);
@@ -344,6 +346,7 @@ function App() {
                 <ReceiveProgress receiving={transfers?.receiving ?? null} notify={notify} />
                 {view === 'history' && (
                     <TransferHistory
+                        {...historyFilters}
                         notify={notify}
                         revision={`${sentCount}:${incomingNotice?.id ?? ''}`}
                     />
