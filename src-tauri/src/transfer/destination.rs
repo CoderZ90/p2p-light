@@ -111,6 +111,18 @@ mod tests {
     use super::*;
     use std::{fs, io::Write};
 
+    #[tokio::test]
+    async fn the_same_name_and_size_are_insufficient_to_skip() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("notes.txt");
+        fs::write(&path, b"one").unwrap();
+        let matching = ring::digest::digest(&ring::digest::SHA256, b"one");
+        let different = ring::digest::digest(&ring::digest::SHA256, b"two");
+        assert!(duplicate_candidate(&path, 3));
+        assert!(matches(&path, 3, matching.as_ref().try_into().unwrap()).await);
+        assert!(!matches(&path, 3, different.as_ref().try_into().unwrap()).await);
+    }
+
     #[test]
     fn keep_both_preserves_existing_files_and_skips_taken_suffixes() {
         let directory = tempfile::tempdir().unwrap();

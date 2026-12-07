@@ -97,11 +97,15 @@ window.addEventListener('load', async () => {
             files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false,
         };
         if (!android) {
-            const keepBoth = await waitFor(() => document.querySelector('#incoming-title + p ~ label input[type=checkbox]'));
-            keepBoth.click();
+            const choices = await waitFor(() => document.querySelector('.duplicate-policy'));
+            const radios = [...choices.querySelectorAll('input')];
+            if (radios.length !== 3) throw new Error('The three duplicate policies are missing');
+            radios[1].click();
+            if (!radios[1].checked) throw new Error('Keep both is unavailable');
+            radios[2].click();
         }
         (await waitFor(() => button(android ? 'Accept' : 'Accept and choose folder'))).click();
-        if (accepted?.offerId !== 'keep-both' || (!android && accepted.keepBoth !== true)) throw new Error('The incoming choice did not reach the save command');
+        if (accepted?.offerId !== 'keep-both' || (!android && (accepted.skipIdentical !== true || accepted.keepBoth))) throw new Error('The incoming choice did not reach the save command');
 
         button('History').click();
         const search = await waitFor(() => document.querySelector('.history-filters input'));

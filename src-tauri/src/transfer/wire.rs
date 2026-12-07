@@ -1264,6 +1264,25 @@ mod tests {
         let id = service.snapshot().notice.unwrap().history_id.unwrap();
         assert_eq!(restored.saved_directory(id).unwrap(), dir.path());
         assert_eq!(restored.saved_file(id).unwrap(), saved);
+
+        tokio::time::sleep(Duration::from_millis(1050)).await;
+        let approve_duplicate = async {
+            let offer = wait_for_offer(&service).await;
+            service
+                .decide_with_conflicts(offer.id, Some(saved.clone()), false, false, true)
+                .unwrap();
+        };
+        let (result, ()) = tokio::join!(
+            send(&peer, Some(&code), false, &local, std::slice::from_ref(&draft), &job),
+            approve_duplicate
+        );
+        assert!(result.unwrap() == SendResult::Sent);
+        assert!(!dir.path().join("existing (1) (1).bin").exists());
+        assert_eq!(tokio::fs::read(&saved).await.unwrap(), blob);
+        let history = history::History::load(dir.path());
+        let newest = history.entries().remove(0);
+        assert!(newest.already_present);
+        assert_eq!(history.saved_file(newest.id).unwrap(), saved);
     }
 
     #[tokio::test]
