@@ -118,6 +118,7 @@ pub struct State {
     error: Option<String>,
     active: bool,
     registry: Registry,
+    vpn_registry: Registry,
 }
 pub type Shared = Arc<Mutex<State>>;
 
@@ -147,7 +148,8 @@ impl State {
         if let Some((_, peer)) = self.direct.as_ref().filter(|(handle, _)| *handle == id) {
             return Some((local.clone(), peer.clone()));
         }
-        let peer = self.registry.find(id)?;
+        let peer = self.registry.find(id).filter(|peer| peer.device.transfer_port.is_some())
+            .or_else(|| self.vpn_registry.find(id))?;
         let port = peer.device.transfer_port?;
         let fingerprint = peer.device.transfer_fingerprint.clone()?;
         Some((
@@ -163,11 +165,22 @@ impl State {
     }
 
     pub fn snapshot(&self) -> Snapshot {
+        let mut peers = self.registry.peers();
+        let mut vpn = self.vpn_registry.peers();
+        let vpn_available = !vpn.is_empty();
+        if vpn_available {
+            let lan_ids: BTreeSet<_> = peers.iter().filter(|peer| peer.device.transfer_port.is_some())
+                .map(|peer| peer.device.id).collect();
+            vpn.retain(|peer| !lan_ids.contains(&peer.device.id));
+            let vpn_ids: BTreeSet<_> = vpn.iter().map(|peer| peer.device.id).collect();
+            peers.retain(|peer| !vpn_ids.contains(&peer.device.id));
+            peers.extend(vpn);
+        }
         Snapshot {
             local: self.local.clone(),
-            active: self.active,
-            error: self.error.clone(),
-            peers: self.registry.peers(),
+            active: self.active || vpn_available,
+            error: if vpn_available { None } else { self.error.clone() },
+            peers,
         }
     }
 }

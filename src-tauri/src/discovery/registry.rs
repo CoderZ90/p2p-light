@@ -8,6 +8,7 @@ use std::{
 use uuid::Uuid;
 
 pub const EXPIRY: Duration = Duration::from_secs(16);
+const VPN_EXPIRY: Duration = Duration::from_secs(65);
 const LIMIT: usize = 256;
 
 #[derive(Clone, Serialize)]
@@ -15,6 +16,14 @@ pub struct Peer {
     #[serde(flatten)]
     pub device: Device,
     pub address: IpAddr,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub via_vpn: bool,
+}
+
+impl Peer {
+    fn expiry(&self) -> Duration {
+        if self.via_vpn { VPN_EXPIRY } else { EXPIRY }
+    }
 }
 
 #[derive(Default)]
@@ -24,21 +33,33 @@ impl Registry {
     pub fn find(&self, id: Uuid) -> Option<&Peer> {
         self.0
             .get(&id)
-            .and_then(|(peer, seen)| (seen.elapsed() < EXPIRY).then_some(peer))
+            .and_then(|(peer, seen)| (seen.elapsed() < peer.expiry()).then_some(peer))
     }
     pub fn observe(&mut self, device: Device, address: IpAddr, now: Instant) {
+        self.observe_peer(device, address, now, false);
+    }
+
+    pub fn observe_vpn(&mut self, device: Device, address: IpAddr, now: Instant) {
+        self.expire(now);
+        self.observe_peer(device, address, now, true);
+    }
+
+    fn observe_peer(&mut self, device: Device, address: IpAddr, now: Instant, via_vpn: bool) {
         if self.0.len() < LIMIT || self.0.contains_key(&device.id) {
-            self.0.insert(device.id, (Peer { device, address }, now));
+            self.0.insert(device.id, (Peer { device, address, via_vpn }, now));
         }
     }
 
     pub fn expire(&mut self, now: Instant) {
         self.0
-            .retain(|_, (_, seen)| now.duration_since(*seen) < EXPIRY);
+            .retain(|_, (peer, seen)| now.duration_since(*seen) < peer.expiry());
     }
 
     pub fn peers(&self) -> Vec<Peer> {
-        self.0.values().map(|(peer, _)| peer.clone()).collect()
+        self.0.values()
+            .filter(|(peer, seen)| seen.elapsed() < peer.expiry())
+            .map(|(peer, _)| peer.clone())
+            .collect()
     }
 }
 
