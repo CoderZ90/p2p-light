@@ -346,10 +346,11 @@ impl Transfers {
     }
 
     pub fn load_data(&self, dir: &Path) {
+        let history = history::History::load(dir);
         let mut state = self.0.lock().unwrap();
         state.storage = Some(dir.to_owned());
         state.trust = trust::Store::new(dir);
-        state.history = history::History::load(dir);
+        state.history = history;
     }
 
     pub fn trust_status(&self, id: Uuid, fingerprint: &str) -> TrustStatus {

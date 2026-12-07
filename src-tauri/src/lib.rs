@@ -399,6 +399,29 @@ async fn decide_transfer(
     Ok(false)
 }
 
+fn local_device(dir: &std::path::Path) -> Result<Device, String> {
+    let id = identity::load(dir)
+        .map_err(|error| format!("Cannot load identity from {} ({error}).", dir.display()))?;
+    let name = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .or_else(|_| std::fs::read_to_string("/etc/hostname"))
+        .map(|name| name.trim().to_owned())
+        .ok()
+        .filter(|name| valid_name(name))
+        .unwrap_or_else(|| {
+            let platform = if cfg!(target_os = "android") { "Android" } else { "Device" };
+            format!("{platform}-{}", &id.to_string()[..8])
+        });
+    Ok(Device {
+        id,
+        name,
+        platform: std::env::consts::OS.into(),
+        transfer_port: None,
+        transfer_fingerprint: None,
+        transfer_batch: None,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -446,40 +469,19 @@ pub fn run() {
         .manage(Outgoing::default())
         .setup(|app| {
             let state = app.state::<Shared>().inner().clone();
-            let mut device = app
-                .path()
-                .app_data_dir()
-                .map_err(|e| e.to_string())
-                .and_then(|dir| {
-                    identity::load(&dir)
-                        .map_err(|e| format!("Cannot load identity from {} ({e}).", dir.display()))
-                })
-                .map(|id| Device {
-                    id,
-                    name: std::env::var("COMPUTERNAME")
-                        .or_else(|_| std::env::var("HOSTNAME"))
-                        .or_else(|_| std::fs::read_to_string("/etc/hostname"))
-                        .map(|s| s.trim().to_owned())
-                        .ok()
-                        .filter(|s| valid_name(s))
-                        .unwrap_or_else(|| {
-                            let platform = if cfg!(target_os = "android") {
-                                "Android"
-                            } else {
-                                "Device"
-                            };
-                            format!("{platform}-{}", &id.to_string()[..8])
-                        }),
-                    platform: std::env::consts::OS.into(),
-                    transfer_port: None,
-                    transfer_fingerprint: None,
-                    transfer_batch: None,
-                });
+            let storage = app.path().app_data_dir().map_err(|e| e.to_string());
             let service = app.state::<Transfers>().inner().clone();
-            if let Ok(dir) = app.path().app_data_dir() {
-                service.load_data(&dir);
-            }
+            let startup_service = service.clone();
+            let startup = tauri::async_runtime::spawn_blocking(move || {
+                let dir = storage?;
+                let device = local_device(&dir);
+                startup_service.load_data(&dir);
+                device
+            });
             tauri::async_runtime::spawn(async move {
+                let mut device = startup
+                    .await
+                    .unwrap_or_else(|_| Err("Could not load the local device.".into()));
                 if let Ok(local) = &mut device {
                     match service.listen(local.name.clone()).await {
                         Ok((port, fingerprint)) => {
