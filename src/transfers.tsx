@@ -239,6 +239,7 @@ export function IncomingOffer({
     const [handled, setHandled] = useState(false);
     const [failure, setFailure] = useState('');
     const [remember, setRemember] = useState(false);
+    const [keepBoth, setKeepBoth] = useState(false);
 
     async function decide(accept: boolean) {
         if (action) return;
@@ -250,6 +251,7 @@ export function IncomingOffer({
                     offerId: offer.id,
                     accept,
                     remember: accept && remember,
+                    ...(!isAndroid && { keepBoth: accept && keepBoth }),
                 })
             )
                 setHandled(true);
@@ -283,6 +285,13 @@ export function IncomingOffer({
                 {offer.files.map(file => <li key={file.filename}><span>{file.filename}</span><small>{fileSize(file.size)}</small></li>)}
             </ul>}
             {isAndroid && <p>Find received files in History and save a copy using Android’s Files picker.</p>}
+            {!isAndroid && (
+                <label className="pairing-choice">
+                    <input type="checkbox" checked={keepBoth} disabled={action !== null}
+                        onChange={event => setKeepBoth(event.currentTarget.checked)} />
+                    <span>Keep both if a filename already exists<small>Airpeer adds a number to the incoming filename.</small></span>
+                </label>
+            )}
             {offer.can_remember && (
                 <label className="pairing-choice">
                     <input type="checkbox" checked={remember} disabled={action !== null}
@@ -313,7 +322,7 @@ export function IncomingOffer({
                 >
                     {action === 'accept'
                         ? 'Choosing location…'
-                        : isAndroid ? 'Accept' : multiple ? 'Accept and choose folder' : 'Accept and save'}
+                        : isAndroid ? 'Accept' : multiple || keepBoth ? 'Accept and choose folder' : 'Accept and save'}
                 </button>
             </div>
         </Dialog>
