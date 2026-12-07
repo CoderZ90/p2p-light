@@ -17,7 +17,7 @@ pub(super) async fn matches(path: &Path, size: u64, expected: [u8; 32]) -> bool 
     if !before.is_file() || before.len() != size {
         return false;
     }
-    let Ok(mut existing) = tokio::fs::File::open(path).await else {
+    let Ok(mut existing) = open_regular(path).await else {
         return false;
     };
     let Ok(opened) = existing.metadata().await else {
@@ -30,9 +30,32 @@ pub(super) async fn matches(path: &Path, size: u64, expected: [u8; 32]) -> bool 
     if super::digest::file(&mut existing, size).await.ok() != Some(expected) {
         return false;
     }
-    tokio::fs::symlink_metadata(path).await.is_ok_and(|after| {
-        after.is_file() && after.len() == size && after.modified().ok() == stamp
-    })
+    let Ok(current) = open_regular(path).await else {
+        return false;
+    };
+    let Ok(after) = current.metadata().await else {
+        return false;
+    };
+    if !after.is_file() || after.len() != size || after.modified().ok() != stamp {
+        return false;
+    }
+    match (
+        same_file::Handle::from_file(existing.into_std().await),
+        same_file::Handle::from_file(current.into_std().await),
+    ) {
+        (Ok(original), Ok(current)) => original == current,
+        _ => false,
+    }
+}
+
+async fn open_regular(path: &Path) -> io::Result<tokio::fs::File> {
+    let mut options = tokio::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    #[cfg(windows)]
+    options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    options.open(path).await
 }
 
 pub(super) fn publish(
