@@ -1,6 +1,7 @@
 mod batch;
 mod destination;
 mod digest;
+mod duplicate;
 mod draft;
 mod history;
 mod pair;

@@ -103,6 +103,7 @@ pub(super) fn router(service: Transfers) -> Router {
             delete(cancel_offer).get(offer_outcome),
         )
         .route("/v2/upload/{ticket}", put(upload).get(batch_receipt))
+        .route("/v2/duplicate/{ticket}/{index}", post(super::duplicate::check))
         .route(
             "/v2/resume/{ticket}/{index}",
             put(super::resume::chunk)
