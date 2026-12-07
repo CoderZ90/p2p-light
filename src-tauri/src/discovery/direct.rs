@@ -1,4 +1,4 @@
-use super::protocol::{self, MAX_BYTES};
+use super::protocol::{self, Device, MAX_BYTES};
 use super::{Shared, TransferPeer};
 use crate::transfer::Transfers;
 use serde::Serialize;
@@ -33,6 +33,11 @@ async fn serve_addresses(socket: std::net::TcpListener, beacon: &[u8]) -> std::i
 }
 
 async fn lookup(endpoint: SocketAddr, local: Uuid) -> Result<TransferPeer, String> {
+    let device = lookup_device(endpoint, local).await?;
+    transfer_peer(device, endpoint.ip())
+}
+
+async fn lookup_device(endpoint: SocketAddr, local: Uuid) -> Result<Device, String> {
     let read = async {
         let socket = TcpStream::connect(endpoint).await?;
         let mut bytes = Vec::new();
@@ -50,13 +55,15 @@ async fn lookup(endpoint: SocketAddr, local: Uuid) -> Result<TransferPeer, Strin
                 "TCP port 47732 refused the connection. Open Airpeer on the receiver or paste its connection link.",
             _ => "Could not read from the receiver. Check the IP address, network route, and firewall.",
         })?;
-    let device = protocol::decode(&bytes, local)
-        .ok_or("This address did not return another Airpeer device.")?;
+    protocol::decode(&bytes, local).ok_or("This address did not return another Airpeer device.".into())
+}
+
+fn transfer_peer(device: Device, ip: IpAddr) -> Result<TransferPeer, String> {
     Ok(TransferPeer {
         id: device.id,
         name: device.name,
         address: SocketAddr::new(
-            endpoint.ip(),
+            ip,
             device
                 .transfer_port
                 .ok_or("The receiver is unavailable for transfers.")?,
@@ -66,6 +73,16 @@ async fn lookup(endpoint: SocketAddr, local: Uuid) -> Result<TransferPeer, Strin
             .ok_or("The receiver has no certificate fingerprint.")?,
         supports_batch: device.transfer_batch == Some(true),
     })
+}
+
+pub(super) async fn probe_vpn(ip: IpAddr, local: Uuid) -> Option<Device> {
+    let probe = async {
+        let device = lookup_device(SocketAddr::new(ip, LOOKUP_PORT), local).await.ok()?;
+        let peer = transfer_peer(device.clone(), ip).ok()?;
+        check_transfer_endpoint(&peer).await.ok()?;
+        Some(device)
+    };
+    timeout(Duration::from_secs(2), probe).await.ok().flatten()
 }
 
 async fn check_transfer_endpoint(peer: &TransferPeer) -> Result<(), String> {
