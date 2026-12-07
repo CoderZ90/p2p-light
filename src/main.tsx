@@ -21,7 +21,6 @@ import {
     ReceiveProgress,
     SendTransfer,
     TransferHistory,
-    useHistoryFilters,
     FolderAction,
     isAndroid,
     type Notice,
@@ -45,6 +44,12 @@ type Snapshot = {
     error: string | null;
     peers: (Device & { address: string })[];
 };
+
+function sameProgress(a: TransferSnapshot['sending'], b: TransferSnapshot['sending']) {
+    return a === b || Boolean(a && b && a.id === b.id && a.bytes === b.bytes &&
+        a.started === b.started && a.reconnecting === b.reconnecting &&
+        a.bytes_per_second === b.bytes_per_second && a.remaining_seconds === b.remaining_seconds);
+}
 
 function useAirpeer() {
     const [data, setData] = useState<Snapshot | null>(null);
@@ -111,8 +116,9 @@ function useAirpeer() {
             pending = false;
             if (!closed) {
                 setTransfers(current => {
-                    if (current && snapshot && !current.receiving && !current.sending &&
-                        !snapshot.receiving && !snapshot.sending &&
+                    if (current && snapshot && current.history_revision === snapshot.history_revision &&
+                        sameProgress(current.receiving, snapshot.receiving) &&
+                        sameProgress(current.sending, snapshot.sending) &&
                         current.code === snapshot.code && current.error === snapshot.error &&
                         current.offer?.id === snapshot.offer?.id && current.notice?.id === snapshot.notice?.id) {
                         return current;
@@ -183,7 +189,7 @@ function App() {
         };
     }, []);
     const [view, setView] = useState<'devices' | 'history'>('devices');
-    const historyFilters = useHistoryFilters();
+    const [historyVisited, setHistoryVisited] = useState(false);
     const requestedView = useRef(view);
     const [sentCount, setSentCount] = useState(0);
     const [toast, setToast] = useState<(Notice & { id: number }) | null>(null);
@@ -228,6 +234,7 @@ function App() {
     function selectView(next: typeof view) {
         if (next === requestedView.current) return;
         requestedView.current = next;
+        if (next === 'history') setHistoryVisited(true);
         if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches ||
             !CSS.supports('selector(:active-view-transition-type(airpeer-view))')) {
             setView(next);
@@ -249,6 +256,7 @@ function App() {
         setToast((current) => (current?.id === id ? null : current));
     }, []);
     const incomingNotice = transfers?.notice;
+    const historyRevision = transfers?.history_revision ?? 0;
     const { enabled: soundEnabled, play: playReceiveSound, toggle: toggleReceiveSound } = useReceiveSound();
     useEffect(() => {
         if (incomingNotice && incomingNotice.id !== lastNotice.current) {
@@ -344,11 +352,11 @@ function App() {
                     </button>
                 </nav>
                 <ReceiveProgress receiving={transfers?.receiving ?? null} notify={notify} />
-                {view === 'history' && (
+                {historyVisited && (
                     <TransferHistory
-                        {...historyFilters}
+                        visible={view === 'history'}
                         notify={notify}
-                        revision={`${sentCount}:${incomingNotice?.id ?? ''}`}
+                        revision={`${historyRevision}:${sentCount}`}
                     />
                 )}
                 <div className="workspace" hidden={view !== 'devices'}>

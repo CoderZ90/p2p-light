@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Download, FolderOpen } from 'lucide-react';
@@ -22,6 +22,7 @@ export type TransferSnapshot = {
     receiving: Progress | null;
     sending: Progress | null;
     notice: (Notice & { id: string }) | null;
+    history_revision: number;
 };
 
 export function DeviceCode({
@@ -723,7 +724,7 @@ export function FolderAction({ historyId, notify, filename, labeled = false }: {
 
 const historyFilterPreference = 'airpeer-history-filters';
 
-export function useHistoryFilters() {
+function useHistoryFilters() {
     const [filters, setFilters] = useState(() => {
         try {
             const saved = JSON.parse(localStorage.getItem(historyFilterPreference) ?? 'null');
@@ -746,39 +747,42 @@ export function useHistoryFilters() {
     return { filters, setFilters };
 }
 
-export function TransferHistory({
-    revision, notify, filters, setFilters,
-}: { revision: string; notify: Notify } & ReturnType<typeof useHistoryFilters>) {
+export const TransferHistory = memo(function TransferHistory({
+    revision, notify, visible,
+}: { revision: string; notify: Notify; visible: boolean }) {
     const [history, setHistory] = useState<History | null>(null);
+    const [retry, setRetry] = useState(0);
+    const failed = useRef(false);
+    const { filters, setFilters } = useHistoryFilters();
     const { search, direction } = filters;
     useEffect(() => {
+        if (visible && failed.current) setRetry(count => count + 1);
+    }, [visible]);
+    useEffect(() => {
         let active = true;
+        function update(value: History) {
+            if (!active) return;
+            failed.current = Boolean(value.error);
+            setHistory(value);
+        }
         invoke<History>('transfer_history').then(
-            (value) => {
-                if (active) setHistory(value);
-            },
-            () => {
-                if (active)
-                    setHistory({
-                        entries: [],
-                        error: 'Could not read transfer history.',
-                    });
-            },
+            update,
+            () => update({ entries: [], error: 'Could not read transfer history.' }),
         );
         return () => {
             active = false;
         };
-    }, [revision]);
+    }, [revision, retry]);
     const query = search.trim().toLowerCase();
-    const matches = Array.from(historyGroups(history?.entries ?? []), ([key, files]) => ({
+    const matches = useMemo(() => Array.from(historyGroups(history?.entries ?? []), ([key, files]) => ({
         key,
         files: files.filter(file => (direction === 'all' || file.direction === direction) &&
             [file.saved_filename ?? file.filename, file.filename, file.from, file.to]
                 .some(value => value.toLowerCase().includes(query))),
-    })).filter(group => group.files.length > 0);
+    })).filter(group => group.files.length > 0), [history, direction, query]);
 
     return (
-        <section className="nearby history" aria-labelledby="history-heading">
+        <section className="nearby history" aria-labelledby="history-heading" hidden={!visible}>
             <div className="section-head">
                 <h2 id="history-heading">Completed transfers</h2>
             </div>
@@ -870,4 +874,4 @@ export function TransferHistory({
             )}
         </section>
     );
-}
+});
