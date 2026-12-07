@@ -1,4 +1,4 @@
-use super::{batch::FileState, wire, Draft, SendJob, Transfers};
+use super::{batch::FileState, destination, wire, Draft, SendJob, Transfers};
 use axum::{
     body::{to_bytes, Body, Bytes},
     extract::{Path, State},
@@ -177,18 +177,21 @@ fn write_chunk(
     }
     let staged = staged.unwrap();
     if end == size {
-        if let Err(error) = staged.persist_noclobber(&destination) {
-            slot.state = FileState::Failed;
-            batch.error = Some(
-                "Could not publish the verified file at the receiver’s chosen location.".into(),
-            );
-            state.finish_batch();
-            return Err(if error.error.kind() == std::io::ErrorKind::AlreadyExists {
-                StatusCode::CONFLICT
-            } else {
-                StatusCode::INSUFFICIENT_STORAGE
-            });
-        }
+        let destination = match destination::publish(staged, &destination, batch.keep_both) {
+            Ok(path) => path,
+            Err(error) => {
+                slot.state = FileState::Failed;
+                batch.error = Some(
+                    "Could not publish the verified file at the receiver’s chosen location.".into(),
+                );
+                state.finish_batch();
+                return Err(if error.kind() == std::io::ErrorKind::AlreadyExists {
+                    StatusCode::CONFLICT
+                } else {
+                    StatusCode::INSUFFICIENT_STORAGE
+                });
+            }
+        };
         batch.meter.start();
         batch.meter.add_bytes(bytes.len());
         state.save_entry(ticket, index, &destination);
