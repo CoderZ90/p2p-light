@@ -703,7 +703,11 @@ pub async fn send(
                     let url = format!("{base}/duplicate/{ticket}/{index}");
                     match check_duplicate(client, &url, &receipt, &files[index]).await {
                         Ok(false) => {}
-                        result => return (index, result),
+                        Ok(true) => {
+                            job.status.meter.lock().unwrap().skip_bytes(files[index].preview.size);
+                            return (index, Ok(true));
+                        }
+                        Err(error) => return (index, Err(error)),
                     }
                 }
                 (

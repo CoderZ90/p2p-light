@@ -7,6 +7,7 @@ pub(super) struct Meter {
     started: Option<Instant>,
     last_chunk: Option<Instant>,
     bytes: u64,
+    skipped_bytes: u64,
     reconnecting: usize,
 }
 
@@ -40,6 +41,10 @@ impl Meter {
         self.last_chunk = Some(Instant::now());
     }
 
+    pub fn skip_bytes(&mut self, length: u64) {
+        self.skipped_bytes += length;
+    }
+
     pub fn snapshot(
         &self,
         id: Uuid,
@@ -53,14 +58,15 @@ impl Meter {
             (elapsed >= 0.1 && now.duration_since(last) < Duration::from_secs(2))
                 .then(|| ((self.bytes as f64 / elapsed).round() as u64).max(1))
         });
+        let completed = self.bytes + self.skipped_bytes;
         Progress {
             id,
             filename: filename.into(),
             peer: peer.into(),
             size,
-            bytes: self.bytes,
+            bytes: completed,
             bytes_per_second: speed,
-            remaining_seconds: speed.map(|rate| size.saturating_sub(self.bytes).div_ceil(rate)),
+            remaining_seconds: speed.map(|rate| size.saturating_sub(completed).div_ceil(rate)),
             started: self.started.is_some(),
             reconnecting: self.reconnecting != 0,
         }

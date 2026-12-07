@@ -192,6 +192,7 @@ impl State {
         let file = &batch.offer.files[index];
         if skipped {
             batch.skipped += 1;
+            batch.meter.skip_bytes(file.size);
         }
         let entry = history::Entry::new(
             file.filename.clone(),
