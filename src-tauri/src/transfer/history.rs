@@ -119,6 +119,21 @@ impl History {
         self.entries.clone()
     }
 
+    pub(super) fn previous_receive(&self, root: &Path, filename: &str, size: u64) -> Option<PathBuf> {
+        self.entries.iter().find_map(|entry| {
+            if !matches!(entry.direction, Direction::Received) || entry.size != size
+                || entry.saved_filename.as_deref().unwrap_or(&entry.filename) != filename
+            {
+                return None;
+            }
+            let dir = entry.saved_directory.as_ref()?;
+            if dir.parent() != Some(root) || Uuid::parse_str(dir.file_name()?.to_str()?).is_err() {
+                return None;
+            }
+            Some(dir.join(filename))
+        })
+    }
+
     #[cfg(desktop)]
     pub fn last_saved_directory(&self) -> Option<PathBuf> {
         self.entries.iter().find_map(|entry| entry.saved_directory.clone())

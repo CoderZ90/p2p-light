@@ -30,14 +30,14 @@ async fn verify(service: Transfers, ticket: Uuid, index: usize, digest: [u8; 32]
             return StatusCode::TOO_MANY_REQUESTS;
         }
         let Some(slot) = batch.slots.get_mut(index).filter(|slot| {
-            slot.check_duplicate && slot.state == FileState::Waiting && slot.checkpoint.is_none()
+            slot.duplicate_path.is_some() && slot.state == FileState::Waiting && slot.checkpoint.is_none()
         }) else {
             return StatusCode::PRECONDITION_FAILED;
         };
-        slot.check_duplicate = false;
+        let path = slot.duplicate_path.take().expect("the selected slot has a candidate");
         slot.state = FileState::Writing;
         batch.meter.start();
-        (slot.path.clone(), batch.offer.files[index].size, batch.cancel.clone())
+        (path, batch.offer.files[index].size, batch.cancel.clone())
     };
     let identical = tokio::select! {
         biased;

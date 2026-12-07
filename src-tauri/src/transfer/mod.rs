@@ -443,6 +443,18 @@ impl Transfers {
         keep_both: bool,
         skip_identical: bool,
     ) -> Result<(), String> {
+        self.decide_with_duplicate_root(id, destination, remember, keep_both, skip_identical, None)
+    }
+
+    pub fn decide_with_duplicate_root(
+        &self,
+        id: Uuid,
+        destination: Option<PathBuf>,
+        remember: bool,
+        keep_both: bool,
+        skip_identical: bool,
+        duplicate_root: Option<&Path>,
+    ) -> Result<(), String> {
         let mut state = self.0.lock().unwrap();
         let Some(Incoming::Pending {
             offer,
@@ -494,7 +506,13 @@ impl Transfers {
                 let mut batch = batch::Batch::new(offer, ticket, paths);
                 batch.keep_both = keep_both || skip_identical;
                 let duplicate_checks = if skip_identical {
-                    batch.prepare_duplicate_checks()
+                    batch.prepare_duplicate_checks(|file, path| {
+                        if let Some(root) = duplicate_root {
+                            state.history.previous_receive(root, &file.filename, file.size)
+                        } else {
+                            Some(path.to_owned())
+                        }
+                    })
                 } else {
                     Vec::new()
                 };

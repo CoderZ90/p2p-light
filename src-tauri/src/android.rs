@@ -140,6 +140,7 @@ pub async fn decide_transfer(
     offer_id: Uuid,
     accept: bool,
     remember: bool,
+    skip_identical: Option<bool>,
 ) -> Result<bool, String> {
     if !accept {
         state.decide(offer_id, None, false)?;
@@ -148,14 +149,17 @@ pub async fn decide_transfer(
     let offer = state
         .pending(offer_id)
         .ok_or("This transfer request has already expired.")?;
-    let mut folder = received_dir(&app)?.join(offer_id.to_string());
+    let received = received_dir(&app)?;
+    let mut folder = received.join(offer_id.to_string());
     tokio::fs::create_dir_all(&folder)
         .await
         .map_err(|error| error.to_string())?;
     if offer.files.len() == 1 {
         folder.push(&offer.filename);
     }
-    state.decide(offer_id, Some(folder), remember)?;
+    state.decide_with_duplicate_root(
+        offer_id, Some(folder), remember, false, skip_identical.unwrap_or(false), Some(&received),
+    )?;
     Ok(true)
 }
 

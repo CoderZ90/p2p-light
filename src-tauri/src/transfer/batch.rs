@@ -36,7 +36,7 @@ pub(super) struct Slot {
     pub path: PathBuf,
     pub state: FileState,
     pub checkpoint: Option<(tempfile::NamedTempFile, u64)>,
-    pub check_duplicate: bool,
+    pub duplicate_path: Option<PathBuf>,
 }
 
 pub(super) struct Batch {
@@ -69,7 +69,7 @@ impl Batch {
                     path,
                     state: FileState::Waiting,
                     checkpoint: None,
-                    check_duplicate: false,
+                    duplicate_path: None,
                 })
                 .collect(),
             cancel: CancellationToken::new(),
@@ -90,11 +90,13 @@ impl Batch {
             .count()
     }
 
-    pub fn prepare_duplicate_checks(&mut self) -> Vec<usize> {
+    pub fn prepare_duplicate_checks(&mut self, prior_file: impl Fn(&FileSpec, &std::path::Path) -> Option<PathBuf>) -> Vec<usize> {
         let mut candidates = Vec::new();
         for (index, (slot, file)) in self.slots.iter_mut().zip(&self.offer.files).enumerate() {
-            if super::destination::duplicate_candidate(&slot.path, file.size) {
-                slot.check_duplicate = true;
+            if let Some(path) = prior_file(file, &slot.path)
+                .filter(|path| super::destination::duplicate_candidate(path, file.size))
+            {
+                slot.duplicate_path = Some(path);
                 candidates.push(index);
             }
         }
@@ -105,7 +107,7 @@ impl Batch {
     }
 
     pub fn idle_window(&self) -> std::time::Duration {
-        if self.offer.sender_verified || self.slots.iter().any(|slot| slot.check_duplicate) {
+        if self.offer.sender_verified || self.slots.iter().any(|slot| slot.duplicate_path.is_some()) {
             wire::RESUME_WINDOW
         } else {
             wire::START_TIMEOUT
