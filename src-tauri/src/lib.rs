@@ -236,6 +236,7 @@ async fn open_saved_folder(
     history_id: Uuid,
 ) -> Result<(), String> {
     let directory = state.saved_directory(history_id)?;
+    let file = state.saved_file(history_id).ok();
     tauri::async_runtime::spawn_blocking(move || {
         if !directory.is_absolute() || !directory.is_dir() {
             return Err("The saved folder is no longer available.".into());
@@ -249,6 +250,38 @@ async fn open_saved_folder(
         let opener = "/usr/bin/open";
         #[cfg(target_os = "linux")]
         let opener = "xdg-open";
+        if let Some(file) = file.as_deref().filter(|path| path.is_file()) {
+            #[cfg(target_os = "windows")]
+            let revealed = {
+                use std::os::windows::process::CommandExt;
+                let mut argument = std::ffi::OsString::from("/select,\"");
+                argument.push(file);
+                argument.push("\"");
+                std::process::Command::new(&opener).raw_arg(argument).spawn().is_ok()
+            };
+            #[cfg(target_os = "macos")]
+            let revealed = std::process::Command::new(opener)
+                .arg("-R")
+                .arg(file)
+                .status()
+                .is_ok_and(|status| status.success());
+            #[cfg(target_os = "linux")]
+            let revealed = tauri::Url::from_file_path(file).is_ok_and(|url| {
+                std::process::Command::new("dbus-send")
+                    .args([
+                        "--session", "--print-reply", "--reply-timeout=1500",
+                        "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1",
+                        "org.freedesktop.FileManager1.ShowItems",
+                    ])
+                    .arg(format!("array:string:{}", url.as_str().replace(',', "%2C")))
+                    .arg("string:")
+                    .output()
+                    .is_ok_and(|output| output.status.success())
+            });
+            if revealed {
+                return Ok(());
+            }
+        }
         let mut command = std::process::Command::new(opener);
         command.arg(directory);
         #[cfg(target_os = "windows")]

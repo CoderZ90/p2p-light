@@ -394,7 +394,7 @@ impl Transfers {
         self.0.lock().unwrap().history.last_saved_directory()
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(desktop, target_os = "android"))]
     pub fn saved_file(&self, id: Uuid) -> Result<PathBuf, String> {
         self.0
             .lock()
