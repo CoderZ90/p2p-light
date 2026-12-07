@@ -4,6 +4,8 @@ use std::net::IpAddr;
 mod cli;
 #[cfg(desktop)]
 mod tailscale;
+#[cfg(desktop)]
+mod wireguard;
 
 #[cfg(desktop)]
 const MAX_PEERS: usize = 48;
