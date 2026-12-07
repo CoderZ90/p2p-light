@@ -393,7 +393,7 @@ async fn decide_transfer(
         if keep_both && !multiple {
             path.push(&offer.filename);
         }
-        state.decide_with_conflicts(offer_id, Some(path), remember, keep_both)?;
+        state.decide_with_conflicts(offer_id, Some(path), remember, keep_both, false)?;
         return Ok(true);
     }
     Ok(false)

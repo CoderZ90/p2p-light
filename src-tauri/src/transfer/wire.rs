@@ -1187,7 +1187,7 @@ mod tests {
                 .decide(offer.id, Some(existing.clone()), false)
                 .is_err());
             service
-                .decide_with_conflicts(offer.id, Some(existing.clone()), false, true)
+                .decide_with_conflicts(offer.id, Some(existing.clone()), false, true, false)
                 .unwrap();
             assert_eq!(tokio::fs::read(existing).await.unwrap(), b"keep me");
         };

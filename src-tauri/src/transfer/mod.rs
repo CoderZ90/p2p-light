@@ -431,7 +431,7 @@ impl Transfers {
         destination: Option<PathBuf>,
         remember: bool,
     ) -> Result<(), String> {
-        self.decide_with_conflicts(id, destination, remember, false)
+        self.decide_with_conflicts(id, destination, remember, false, false)
     }
 
     pub fn decide_with_conflicts(
@@ -440,6 +440,7 @@ impl Transfers {
         destination: Option<PathBuf>,
         remember: bool,
         keep_both: bool,
+        skip_identical: bool,
     ) -> Result<(), String> {
         let mut state = self.0.lock().unwrap();
         let Some(Incoming::Pending {
@@ -466,7 +467,7 @@ impl Transfers {
                     .map(|file| destination.join(&file.filename))
                     .collect()
             };
-            if !keep_both {
+            if !keep_both && !skip_identical {
                 for path in &paths {
                     if path.try_exists().map_err(|error| error.to_string())? {
                         return Err("A file already exists there. Choose a different location.".into());
@@ -489,13 +490,18 @@ impl Transfers {
                 } else {
                     wire::Acceptance::Once(ticket)
                 };
-                let approval = wire::Approval { acceptance, duplicate_checks: Vec::new() };
+                let mut batch = batch::Batch::new(offer, ticket, paths);
+                batch.keep_both = keep_both || skip_identical;
+                let duplicate_checks = if skip_identical {
+                    batch.prepare_duplicate_checks()
+                } else {
+                    Vec::new()
+                };
+                let approval = wire::Approval { acceptance, duplicate_checks };
                 if decision.send(Some(approval)).is_err() {
                     return Err("The sender disconnected. Ask them to try again.".into());
                 }
-                let mut batch = batch::Batch::new(offer, ticket, paths);
-                batch.keep_both = keep_both;
-                // The first upload proves the sender received the secret acceptance ticket.
+                // The first upload or duplicate check proves the sender received the ticket.
                 batch.pairing_grant = pairing_grant;
                 state.incoming = Some(Incoming::Active(batch));
             } else {
