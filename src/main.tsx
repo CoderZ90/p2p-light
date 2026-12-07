@@ -204,9 +204,13 @@ function App() {
             return 'dark';
         }
     });
+    const requestedTheme = useRef(theme);
 
     useLayoutEffect(() => {
         document.documentElement.dataset.theme = theme;
+    }, [theme]);
+
+    useEffect(() => {
         try {
             localStorage.setItem('airmesh-theme', theme);
         } catch {
@@ -221,14 +225,17 @@ function App() {
     }, [theme]);
 
     function selectTheme(next: typeof theme, button: HTMLButtonElement) {
-        if (next === theme) return;
+        if (next === requestedTheme.current) return;
+        requestedTheme.current = next;
         if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
             setTheme(next);
             return;
         }
         const { left, top, width, height } = button.getBoundingClientRect();
         document.documentElement.style.setProperty('--theme-origin', `${left + width / 2}px ${top + height / 2}px`);
-        document.startViewTransition(() => flushSync(() => setTheme(next)));
+        document.startViewTransition(() => {
+            if (next === requestedTheme.current) flushSync(() => setTheme(next));
+        });
     }
 
     function selectView(next: typeof view) {
