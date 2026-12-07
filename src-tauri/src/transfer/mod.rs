@@ -119,7 +119,7 @@ impl State {
 enum Incoming {
     Pending {
         offer: Offer,
-        decision: oneshot::Sender<Option<wire::Acceptance>>,
+        decision: oneshot::Sender<Option<wire::Approval>>,
         grant: Option<(Uuid, trust::Secret)>,
     },
     Active(batch::Batch),
@@ -489,7 +489,8 @@ impl Transfers {
                 } else {
                     wire::Acceptance::Once(ticket)
                 };
-                if decision.send(Some(acceptance)).is_err() {
+                let approval = wire::Approval { acceptance, duplicate_checks: Vec::new() };
+                if decision.send(Some(approval)).is_err() {
                     return Err("The sender disconnected. Ask them to try again.".into());
                 }
                 let mut batch = batch::Batch::new(offer, ticket, paths);

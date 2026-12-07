@@ -9,6 +9,7 @@ use axum::{
     extract::{DefaultBodyLimit, Path, State},
     http::StatusCode,
     routing::{delete, post, put},
+    response::IntoResponse,
     Json, Router,
 };
 use futures_util::StreamExt;
@@ -62,6 +63,25 @@ struct Metadata {
 pub(super) enum Acceptance {
     Once(Uuid),
     Remembered { ticket: Uuid },
+}
+
+const DUPLICATE_CHECKS: &str = "airpeer-duplicate-checks";
+
+pub(super) struct Approval {
+    pub acceptance: Acceptance,
+    pub duplicate_checks: Vec<usize>,
+}
+
+impl IntoResponse for Approval {
+    fn into_response(self) -> axum::response::Response {
+        let mut response = Json(self.acceptance).into_response();
+        if !self.duplicate_checks.is_empty() {
+            let indexes = self.duplicate_checks.iter().map(usize::to_string).collect::<Vec<_>>();
+            let value = indexes.join(",").parse().expect("file indexes are valid header values");
+            response.headers_mut().insert(DUPLICATE_CHECKS, value);
+        }
+        response
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -133,7 +153,7 @@ async fn offer(
         proof,
         metadata,
     }): Json<AuthorizedOffer>,
-) -> Result<Json<Acceptance>, StatusCode> {
+) -> Result<Approval, StatusCode> {
     let files = metadata.files.unwrap_or_else(|| {
         vec![FileSpec {
             filename: metadata.filename,
@@ -189,7 +209,7 @@ async fn offer(
         });
     }
     match timeout(OFFER_TIMEOUT, answer).await {
-        Ok(Ok(Some(ticket))) => Ok(Json(ticket)),
+        Ok(Ok(Some(approval))) => Ok(approval),
         Ok(_) => Err(StatusCode::FORBIDDEN),
         Err(_) => {
             let _ = service.decide(id, None, false);
@@ -823,7 +843,7 @@ mod tests {
                 assert!(state.incoming.is_none());
                 continue;
             }
-            let Some(Acceptance::Remembered { ticket }) = result.await.unwrap() else {
+            let Some(Approval { acceptance: Acceptance::Remembered { ticket }, .. }) = result.await.unwrap() else {
                 panic!("expected acceptance with a pending pairing");
             };
             assert_eq!(
