@@ -77,12 +77,13 @@ pub(super) struct History {
     entries: Vec<Entry>,
     path: Option<PathBuf>,
     pub error: Option<String>,
+    pub revision: u32,
 }
 
 impl History {
     pub fn load(dir: &Path) -> Self {
         let path = dir.join("transfer-history.json");
-        match std::fs::read(&path) {
+        let mut history = match std::fs::read(&path) {
             Ok(bytes) => match serde_json::from_slice::<Vec<Entry>>(&bytes) {
                 Ok(mut entries) => {
                     entries.truncate(LIMIT);
@@ -90,6 +91,7 @@ impl History {
                         entries,
                         path: Some(path),
                         error: None,
+                        ..Default::default()
                     }
                 }
                 Err(_) => Self {
@@ -105,7 +107,9 @@ impl History {
                 error: Some("Could not open the saved transfer history.".into()),
                 ..Default::default()
             },
-        }
+        };
+        history.revision = 1;
+        history
     }
 
     pub fn entries(&self) -> Vec<Entry> {
@@ -154,6 +158,7 @@ impl History {
         }
         self.entries.splice(..0, entries.into_iter().rev());
         self.entries.truncate(LIMIT);
+        self.revision = self.revision.wrapping_add(1);
         if let Some(path) = &self.path {
             let result = (|| -> io::Result<()> {
                 let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;

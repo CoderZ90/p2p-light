@@ -178,6 +178,7 @@ pub struct TransferSnapshot {
     receiving: Option<Progress>,
     sending: Option<Progress>,
     notice: Option<Notice>,
+    history_revision: u32,
 }
 
 #[derive(Clone, Serialize)]
@@ -295,6 +296,7 @@ impl Transfers {
                 )
             }),
             notice: state.notice.clone(),
+            history_revision: state.history.revision,
         }
     }
 
