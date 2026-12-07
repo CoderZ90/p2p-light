@@ -149,7 +149,7 @@ impl State {
         if let Some((_, peer)) = self.direct.as_ref().filter(|(handle, _)| *handle == id) {
             return Some((local.clone(), peer.clone()));
         }
-        let peer = self.registry.find(id).filter(|peer| peer.device.transfer_port.is_some())
+        let peer = self.registry.find(id).filter(|peer| peer.has_transfer())
             .or_else(|| self.vpn_registry.find(id))?;
         let port = peer.device.transfer_port?;
         let fingerprint = peer.device.transfer_fingerprint.clone()?;
@@ -170,7 +170,7 @@ impl State {
         let mut vpn = self.vpn_registry.peers();
         let vpn_available = !vpn.is_empty();
         if vpn_available {
-            let lan_ids: BTreeSet<_> = peers.iter().filter(|peer| peer.device.transfer_port.is_some())
+            let lan_ids: BTreeSet<_> = peers.iter().filter(|peer| peer.has_transfer())
                 .map(|peer| peer.device.id).collect();
             vpn.retain(|peer| !lan_ids.contains(&peer.device.id));
             let vpn_ids: BTreeSet<_> = vpn.iter().map(|peer| peer.device.id).collect();

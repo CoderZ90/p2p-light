@@ -39,7 +39,14 @@ window.__TAURI_INTERNALS__ = {
                 notice: null, history_revision: historyRevision };
         }
         if (command === 'discovery_snapshot') {
-            return { local: null, active: true, error: null, peers: [] };
+            return {
+                local: { id: 'local', name: 'This device', platform: 'windows', transfer_port: 47733 },
+                active: true, error: null,
+                peers: [{
+                    id: 'vpn-peer', name: 'VPN laptop', platform: 'windows', via_vpn: true,
+                    address: '100.64.1.2', transfer_port: 47733, transfer_fingerprint: 'fixture',
+                }],
+            };
         }
         if (command === 'decide_transfer' && args.accept === false) {
             declines++;
@@ -96,16 +103,18 @@ window.addEventListener('load', async () => {
             id: 'keep-both', sender: 'Another device', filename: 'test.txt', size: 1,
             files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false,
         };
-        if (!android) {
-            const choices = await waitFor(() => document.querySelector('.duplicate-policy'));
-            const radios = [...choices.querySelectorAll('input')];
-            if (radios.length !== 3) throw new Error('The three duplicate policies are missing');
-            radios[1].click();
-            if (!radios[1].checked) throw new Error('Keep both is unavailable');
-            radios[2].click();
-        }
+        const choices = await waitFor(() => document.querySelector('.duplicate-policy'));
+        const radios = [...choices.querySelectorAll('input')];
+        if (radios.length !== (android ? 2 : 3)) throw new Error('Duplicate policies are missing');
+        const [keep, skip] = radios.slice(-2);
+        keep.click();
+        if (!keep.checked) throw new Error('Keep both is unavailable');
+        skip.click();
         (await waitFor(() => button(android ? 'Accept' : 'Accept and choose folder'))).click();
-        if (accepted?.offerId !== 'keep-both' || (!android && (accepted.skipIdentical !== true || accepted.keepBoth))) throw new Error('The incoming choice did not reach the save command');
+        if (accepted?.offerId !== 'keep-both' || accepted.skipIdentical !== true || accepted.keepBoth) throw new Error('The incoming choice did not reach the save command');
+        const vpnPeer = await waitFor(() => document.querySelector('button[aria-label="Send to VPN laptop"]'));
+        if (!vpnPeer.closest('li').querySelector('.platform').textContent.includes('VPN') ||
+            !button('Direct connection')) throw new Error('VPN peers or the manual fallback are missing');
 
         button('History').click();
         const search = await waitFor(() => document.querySelector('.history-filters input'));

@@ -34,6 +34,15 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     or Ethernet LAN, then open the app on both ends. Your other
                     device appears under <b>Nearby devices</b>.
                 </p>
+                <p>
+                    On desktop, Airpeer can also find devices through the
+                    installed Tailscale client or WireGuard when its command-line
+                    tool exposes individual peer addresses. Eligible devices
+                    appear with a <b>VPN</b> label. On Android, a reachable
+                    Tailscale desktop can introduce itself automatically. For
+                    other VPN setups, open <b>Direct connection</b> and enter
+                    the receiver’s VPN IP address or connection link.
+                </p>
                 <a class="text-link" href="/#downloads">
                     Choose your build <ArrowUpRight />
                 </a>
@@ -131,13 +140,19 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                             it open.
                         </p>
                         <p>
-                            On desktop, check <b>Keep both if a filename already
-                            exists</b>, then select <b>Accept and choose folder</b>.
-                            If your chosen folder already contains
-                            <code>report.pdf</code>, Airpeer keeps it and saves
-                            the incoming file as <code>report (1).pdf</code> or
-                            the next available number. This also works when a
-                            transfer resumes.
+                            To keep a separate copy, choose <b>Keep both</b>.
+                            On desktop, select <b>Accept and choose folder</b>.
+                            A duplicate such as <code>report.pdf</code> gets
+                            the next available number, such as
+                            <code>report (1).pdf</code>.
+                        </p>
+                        <p>
+                            Choose <b>Skip identical files</b> to avoid sending
+                            a same-named file with matching contents. Desktop
+                            checks the chosen folder. Android checks the latest
+                            same-size match in Airpeer’s receive history.
+                            Airpeer keeps both copies if the contents differ
+                            or if the sender uses an older version.
                         </p>
                     </li>
                 </ol>

@@ -1,5 +1,12 @@
-use super::{batch::{FileState, PARALLEL_FILES}, destination, Transfers};
-use axum::{extract::{Path, State}, http::StatusCode, Json};
+use super::{
+    batch::{FileState, PARALLEL_FILES},
+    destination, Transfers,
+};
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    Json,
+};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -30,11 +37,16 @@ async fn verify(service: Transfers, ticket: Uuid, index: usize, digest: [u8; 32]
             return StatusCode::TOO_MANY_REQUESTS;
         }
         let Some(slot) = batch.slots.get_mut(index).filter(|slot| {
-            slot.duplicate_path.is_some() && slot.state == FileState::Waiting && slot.checkpoint.is_none()
+            slot.duplicate_path.is_some()
+                && slot.state == FileState::Waiting
+                && slot.checkpoint.is_none()
         }) else {
             return StatusCode::PRECONDITION_FAILED;
         };
-        let path = slot.duplicate_path.take().expect("the selected slot has a candidate");
+        let path = slot
+            .duplicate_path
+            .take()
+            .expect("the selected slot has a candidate");
         slot.state = FileState::Writing;
         batch.meter.start();
         (path, batch.offer.files[index].size, batch.cancel.clone())

@@ -13,21 +13,31 @@ const MAX_PEERS: usize = 48;
 #[cfg(desktop)]
 pub(super) async fn discover(shared: super::Shared, local: uuid::Uuid) {
     use futures_util::{stream, StreamExt};
-    use std::{collections::HashSet, time::{Duration, Instant}};
+    use std::{
+        collections::HashSet,
+        time::{Duration, Instant},
+    };
     let mut interval = tokio::time::interval(Duration::from_secs(20));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         interval.tick().await;
         let (tailscale, wireguard) = tokio::join!(tailscale::peers(), wireguard::peers());
         let mut unique = HashSet::new();
-        let addresses = tailscale.into_iter().chain(wireguard)
-            .filter(|address| unique.insert(*address)).take(MAX_PEERS);
+        let addresses = tailscale
+            .into_iter()
+            .chain(wireguard)
+            .filter(|address| unique.insert(*address))
+            .take(MAX_PEERS);
         let mut peers = stream::iter(addresses)
             .map(|ip| async move { (super::direct::probe_vpn(ip, local, true).await, ip) })
             .buffer_unordered(8);
         while let Some((device, ip)) = peers.next().await {
             if let Some(device) = device {
-                shared.lock().await.vpn_registry.observe_vpn(device, ip, Instant::now());
+                shared
+                    .lock()
+                    .await
+                    .vpn_registry
+                    .observe_vpn(device, ip, Instant::now());
             }
         }
     }

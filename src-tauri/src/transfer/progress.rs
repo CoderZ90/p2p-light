@@ -85,10 +85,16 @@ mod tests {
             started: Some(now - Duration::from_secs(2)),
             last_chunk: Some(now),
             bytes: 2_000,
+            skipped_bytes: 0,
         };
         let snapshot = meter.snapshot(Uuid::nil(), "file", "peer", 5_000, now);
         assert_eq!(snapshot.bytes_per_second, Some(1_000));
         assert_eq!(snapshot.remaining_seconds, Some(3));
+        meter.skip_bytes(1_000);
+        let snapshot = meter.snapshot(Uuid::nil(), "file", "peer", 5_000, now);
+        assert_eq!(snapshot.bytes, 3_000);
+        assert_eq!(snapshot.bytes_per_second, Some(1_000));
+        assert_eq!(snapshot.remaining_seconds, Some(2));
         meter.last_chunk = Some(now - Duration::from_secs(3));
         let snapshot = meter.snapshot(Uuid::nil(), "file", "peer", 5_000, now);
         assert_eq!(snapshot.remaining_seconds, None);

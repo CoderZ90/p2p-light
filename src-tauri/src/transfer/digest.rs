@@ -18,5 +18,9 @@ pub(super) async fn file(file: &mut File, size: u64) -> io::Result<[u8; 32]> {
     if file.read(&mut buffer[..1]).await? != 0 {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    Ok(hash.finish().as_ref().try_into().expect("SHA-256 has 32 bytes"))
+    Ok(hash
+        .finish()
+        .as_ref()
+        .try_into()
+        .expect("SHA-256 has 32 bytes"))
 }

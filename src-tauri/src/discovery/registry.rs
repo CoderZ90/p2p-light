@@ -21,6 +21,10 @@ pub struct Peer {
 }
 
 impl Peer {
+    pub fn has_transfer(&self) -> bool {
+        self.device.transfer_port.is_some() && self.device.transfer_fingerprint.is_some()
+    }
+
     fn expiry(&self) -> Duration {
         if self.via_vpn { VPN_EXPIRY } else { EXPIRY }
     }
@@ -93,5 +97,24 @@ mod tests {
         assert_eq!(registry.peers()[0].address, moved);
         registry.expire(now + EXPIRY + Duration::from_secs(4));
         assert!(registry.peers().is_empty());
+    }
+
+    #[test]
+    fn vpn_entries_have_a_bounded_lifetime_longer_than_lan() {
+        let now = Instant::now();
+        let mut registry = Registry::default();
+        let device = Device {
+            id: Uuid::new_v4(),
+            name: "desk".into(),
+            platform: "windows".into(),
+            transfer_port: Some(47731),
+            transfer_fingerprint: Some("0123456789abcdef0123456789abcdef".into()),
+            transfer_batch: Some(true),
+        };
+        registry.observe_vpn(device.clone(), "100.64.1.2".parse().unwrap(), now);
+        registry.expire(now + EXPIRY);
+        assert!(registry.find(device.id).unwrap().via_vpn);
+        registry.expire(now + VPN_EXPIRY);
+        assert!(registry.find(device.id).is_none());
     }
 }

@@ -199,6 +199,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn duplicate_search_uses_only_previous_receives_in_the_app_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("received");
+        let own = root.join(Uuid::new_v4().to_string()).join("notes.txt");
+        let other = dir.path().join(Uuid::new_v4().to_string()).join("notes.txt");
+        let mut history = History::default();
+        for path in [&own, &other] {
+            history.record(Entry::new("notes.txt".into(), 7, "A".into(), "B".into(), Direction::Received)
+                .with_location(path));
+        }
+        assert_eq!(history.previous_receive(&root, "notes.txt", 7), Some(own));
+        assert!(history.previous_receive(&root, "notes.txt", 8).is_none());
+    }
+
+    #[test]
     fn legacy_receives_still_have_a_folder_but_no_exact_desktop_filename() {
         let dir = tempfile::tempdir().unwrap();
         let entry = Entry::new("offered.txt".into(), 2, "A".into(), "B".into(), Direction::Received)
