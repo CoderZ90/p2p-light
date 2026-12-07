@@ -23,6 +23,8 @@ pub struct Entry {
     pub(super) saved_directory: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     saved_filename: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) already_present: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -54,6 +56,7 @@ impl Entry {
             batch_id: None,
             saved_directory: None,
             saved_filename: None,
+            already_present: false,
         }
     }
 

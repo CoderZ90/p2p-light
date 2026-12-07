@@ -675,6 +675,7 @@ type Entry = {
     batch_id?: string;
     saved_directory?: string;
     saved_filename?: string;
+    already_present?: boolean;
 };
 type History = { entries: Entry[]; error: string | null };
 
@@ -848,6 +849,7 @@ export const TransferHistory = memo(function TransferHistory({
                                     <div className="peer-info">
                                         <strong>{filename}</strong>
                                         <p>{route}</p>
+                                        {entry.already_present && <p>Identical file already present</p>}
                                     </div>
                                     <div className="history-meta">
                                         <HistoryTime timestamp={entry.timestamp} />
@@ -877,7 +879,7 @@ export const TransferHistory = memo(function TransferHistory({
                                         {files.map(file => (
                                             <li key={file.id}>
                                                 <strong>{file.saved_filename ?? file.filename}</strong>
-                                                <small>{fileSize(file.size)}</small>
+                                                <small>{file.already_present ? 'Already present' : fileSize(file.size)}</small>
                                                 {file.saved_directory && <FolderAction historyId={file.id} notify={notify} filename={file.saved_filename ?? file.filename} />}
                                             </li>
                                         ))}

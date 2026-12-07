@@ -194,7 +194,7 @@ impl State {
             batch.skipped += 1;
             batch.meter.skip_bytes(file.size);
         }
-        let entry = history::Entry::new(
+        let mut entry = history::Entry::new(
             file.filename.clone(),
             file.size,
             batch.offer.sender.clone(),
@@ -203,6 +203,7 @@ impl State {
         )
         .with_transfer(batch.offer.id)
         .with_location(path);
+        entry.already_present = skipped;
         batch.last_saved_entry = entry.saved_directory.as_ref().map(|_| entry.id);
         batch.slots[index].path = path.to_owned();
         batch.slots[index].state = FileState::Saved;
