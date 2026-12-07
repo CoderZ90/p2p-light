@@ -657,6 +657,7 @@ type Entry = {
     timestamp: number;
     batch_id?: string;
     saved_directory?: string;
+    saved_filename?: string;
 };
 type History = { entries: Entry[]; error: string | null };
 
@@ -699,7 +700,7 @@ export function FolderAction({ historyId, notify, filename, labeled = false }: {
     labeled?: boolean;
 }) {
     const [opening, setOpening] = useState(false);
-    const label = isAndroid ? 'Save a copy' : 'Open saved folder';
+    const label = isAndroid ? 'Save a copy' : 'Show in folder';
     const Icon = isAndroid ? Download : FolderOpen;
     async function open() {
         setOpening(true);
@@ -715,7 +716,7 @@ export function FolderAction({ historyId, notify, filename, labeled = false }: {
         <button className={labeled ? 'folder-action folder-action-labeled' : 'folder-action'} type="button"
             title={label} aria-label={filename ? `${label} for ${filename}` : label}
             disabled={opening} onClick={() => void open()}>
-            {labeled ? isAndroid ? label : 'Open folder' : <Icon size={20} aria-hidden="true" />}
+            {labeled ? label : <Icon size={20} aria-hidden="true" />}
         </button>
     );
 }
@@ -746,7 +747,8 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
     const matches = Array.from(historyGroups(history?.entries ?? []), ([key, files]) => ({
         key,
         files: files.filter(file => (direction === 'all' || file.direction === direction) &&
-            [file.filename, file.from, file.to].some(value => value.toLowerCase().includes(query))),
+            [file.saved_filename ?? file.filename, file.filename, file.from, file.to]
+                .some(value => value.toLowerCase().includes(query))),
     })).filter(group => group.files.length > 0);
 
     return (
@@ -791,20 +793,21 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
                 >
                     {matches.map(({ key, files }) => {
                         const [entry] = files;
+                        const filename = entry.saved_filename ?? entry.filename;
                         const route = `From ${entry.from} to ${entry.to}`;
                         if (files.length === 1) {
                             return (
                                 <li className="peer history-entry" key={key}>
                                     <HistoryDirection direction={entry.direction} />
                                     <div className="peer-info">
-                                        <strong>{entry.filename}</strong>
+                                        <strong>{filename}</strong>
                                         <p>{route}</p>
                                     </div>
                                     <div className="history-meta">
                                         <HistoryTime timestamp={entry.timestamp} />
                                         <span>{fileSize(entry.size)}</span>
                                     </div>
-                                    {entry.saved_directory && <FolderAction historyId={entry.id} notify={notify} filename={entry.filename} />}
+                                    {entry.saved_directory && <FolderAction historyId={entry.id} notify={notify} filename={filename} />}
                                 </li>
                             );
                         }
@@ -827,9 +830,9 @@ export function TransferHistory({ revision, notify }: { revision: string; notify
                                     <ul className="history-batch-files" aria-label={entry.batch_id ? 'Files in this transfer' : 'Files transferred that minute'}>
                                         {files.map(file => (
                                             <li key={file.id}>
-                                                <strong>{file.filename}</strong>
+                                                <strong>{file.saved_filename ?? file.filename}</strong>
                                                 <small>{fileSize(file.size)}</small>
-                                                {file.saved_directory && <FolderAction historyId={file.id} notify={notify} filename={file.filename} />}
+                                                {file.saved_directory && <FolderAction historyId={file.id} notify={notify} filename={file.saved_filename ?? file.filename} />}
                                             </li>
                                         ))}
                                     </ul>
