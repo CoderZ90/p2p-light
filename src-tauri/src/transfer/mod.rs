@@ -427,6 +427,16 @@ impl Transfers {
         destination: Option<PathBuf>,
         remember: bool,
     ) -> Result<(), String> {
+        self.decide_with_conflicts(id, destination, remember, false)
+    }
+
+    pub fn decide_with_conflicts(
+        &self,
+        id: Uuid,
+        destination: Option<PathBuf>,
+        remember: bool,
+        keep_both: bool,
+    ) -> Result<(), String> {
         let mut state = self.0.lock().unwrap();
         let Some(Incoming::Pending {
             offer,
@@ -452,9 +462,11 @@ impl Transfers {
                     .map(|file| destination.join(&file.filename))
                     .collect()
             };
-            for path in &paths {
-                if path.try_exists().map_err(|error| error.to_string())? {
-                    return Err("A file already exists there. Choose a different location.".into());
+            if !keep_both {
+                for path in &paths {
+                    if path.try_exists().map_err(|error| error.to_string())? {
+                        return Err("A file already exists there. Choose a different location.".into());
+                    }
                 }
             }
             Some(paths)
@@ -477,6 +489,7 @@ impl Transfers {
                     return Err("The sender disconnected. Ask them to try again.".into());
                 }
                 let mut batch = batch::Batch::new(offer, ticket, paths);
+                batch.keep_both = keep_both;
                 // The first upload proves the sender received the secret acceptance ticket.
                 batch.pairing_grant = pairing_grant;
                 state.incoming = Some(Incoming::Active(batch));
