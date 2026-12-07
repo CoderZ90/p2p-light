@@ -2,19 +2,21 @@ use super::protocol::{self, Device, MAX_BYTES};
 use super::{Shared, TransferPeer};
 use crate::transfer::Transfers;
 use serde::Serialize;
-use std::net::{IpAddr, SocketAddr};
+use std::{net::{IpAddr, SocketAddr}, sync::Arc, time::Instant};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
+    sync::Semaphore,
     time::{timeout, Duration},
 };
 use uuid::Uuid;
 
 const LOOKUP_PORT: u16 = 47732;
+const VPN_RETURN: u8 = 0xa1;
 
-pub(super) async fn announce_by_ip(beacon: &[u8]) {
+pub(super) async fn announce_by_ip(beacon: &[u8], discovery: Shared, local: Uuid) {
     let result = match crate::net::listen(LOOKUP_PORT) {
-        Ok(socket) => serve_addresses(socket, beacon).await,
+        Ok(socket) => serve_addresses(socket, beacon, Some((discovery, local))).await,
         Err(error) => Err(error),
     };
     if let Err(error) = result {
@@ -22,29 +24,59 @@ pub(super) async fn announce_by_ip(beacon: &[u8]) {
     }
 }
 
-async fn serve_addresses(socket: std::net::TcpListener, beacon: &[u8]) -> std::io::Result<()> {
+async fn serve_addresses(
+    socket: std::net::TcpListener,
+    beacon: &[u8],
+    discovery: Option<(Shared, Uuid)>,
+) -> std::io::Result<()> {
     socket.set_nonblocking(true)?;
     let listener = TcpListener::from_std(socket)?;
+    let slots = Arc::new(Semaphore::new(4));
     loop {
-        let (mut client, _) = listener.accept().await?;
+        let (mut client, source) = listener.accept().await?;
         // Same public metadata as LAN discovery; no codes or file data.
-        let _ = timeout(Duration::from_secs(1), client.write_all(beacon)).await;
+        let sent = timeout(Duration::from_secs(1), async {
+            client.write_all(beacon).await?;
+            client.shutdown().await
+        }).await;
+        let source = source.ip().to_canonical();
+        if matches!(sent, Ok(Ok(()))) && super::vpn::tailscale_ip(source)
+            && client.local_addr().is_ok_and(|address| super::vpn::tailscale_ip(address.ip().to_canonical()))
+        {
+            if let (Some((shared, local)), Ok(permit)) = (&discovery, slots.clone().try_acquire_owned()) {
+                let (shared, local) = (shared.clone(), *local);
+                tokio::spawn(async move {
+                    let _permit = permit;
+                    if matches!(timeout(Duration::from_millis(250), client.read_u8()).await, Ok(Ok(VPN_RETURN))) {
+                        // Derive the callback address from the connection, never from supplied data.
+                        if let Some(device) = probe_vpn(source, local, false).await {
+                            shared.lock().await.vpn_registry.observe_vpn(device, source, Instant::now());
+                        }
+                    }
+                });
+            }
+        }
     }
 }
 
 async fn lookup(endpoint: SocketAddr, local: Uuid) -> Result<TransferPeer, String> {
-    let device = lookup_device(endpoint, local).await?;
+    let device = lookup_device(endpoint, local, false).await?;
     transfer_peer(device, endpoint.ip())
 }
 
-async fn lookup_device(endpoint: SocketAddr, local: Uuid) -> Result<Device, String> {
+async fn lookup_device(endpoint: SocketAddr, local: Uuid, request_return: bool) -> Result<Device, String> {
     let read = async {
-        let socket = TcpStream::connect(endpoint).await?;
+        let mut socket = TcpStream::connect(endpoint).await?;
         let mut bytes = Vec::new();
-        socket
+        (&mut socket)
             .take(MAX_BYTES as u64 + 1)
             .read_to_end(&mut bytes)
             .await?;
+        if request_return && super::vpn::tailscale_ip(endpoint.ip())
+            && protocol::decode(&bytes, local).is_some()
+        {
+            let _ = socket.write_u8(VPN_RETURN).await;
+        }
         Ok::<_, std::io::Error>(bytes)
     };
     let bytes = timeout(Duration::from_secs(4), read)
@@ -75,9 +107,9 @@ fn transfer_peer(device: Device, ip: IpAddr) -> Result<TransferPeer, String> {
     })
 }
 
-pub(super) async fn probe_vpn(ip: IpAddr, local: Uuid) -> Option<Device> {
+pub(super) async fn probe_vpn(ip: IpAddr, local: Uuid, request_return: bool) -> Option<Device> {
     let probe = async {
-        let device = lookup_device(SocketAddr::new(ip, LOOKUP_PORT), local).await.ok()?;
+        let device = lookup_device(SocketAddr::new(ip, LOOKUP_PORT), local, request_return).await.ok()?;
         let peer = transfer_peer(device.clone(), ip).ok()?;
         check_transfer_endpoint(&peer).await.ok()?;
         Some(device)
@@ -284,7 +316,7 @@ mod tests {
         let beacon = protocol::encode(receiver.clone()).unwrap();
         let socket = crate::net::listen(0).unwrap();
         let port = socket.local_addr().unwrap().port();
-        let server = tokio::spawn(async move { serve_addresses(socket, &beacon).await });
+        let server = tokio::spawn(async move { serve_addresses(socket, &beacon, None).await });
         for ip in ["127.0.0.1", "::1"] {
             let endpoint = SocketAddr::new(ip.parse().unwrap(), port);
             let peer = lookup(endpoint, Uuid::new_v4()).await.unwrap();
@@ -306,7 +338,7 @@ mod tests {
         let socket = crate::net::listen(0).unwrap();
         let endpoint = SocketAddr::from(([127, 0, 0, 1], socket.local_addr().unwrap().port()));
         let server =
-            tokio::spawn(async move { serve_addresses(socket, &[b'x'; MAX_BYTES + 1]).await });
+            tokio::spawn(async move { serve_addresses(socket, &[b'x'; MAX_BYTES + 1], None).await });
         assert!(lookup(endpoint, Uuid::new_v4()).await.is_err());
         server.abort();
     }

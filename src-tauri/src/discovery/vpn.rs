@@ -23,7 +23,7 @@ pub(super) async fn discover(shared: super::Shared, local: uuid::Uuid) {
         let addresses = tailscale.into_iter().chain(wireguard)
             .filter(|address| unique.insert(*address)).take(MAX_PEERS);
         let mut peers = stream::iter(addresses)
-            .map(|ip| async move { (super::direct::probe_vpn(ip, local).await, ip) })
+            .map(|ip| async move { (super::direct::probe_vpn(ip, local, true).await, ip) })
             .buffer_unordered(8);
         while let Some((device, ip)) = peers.next().await {
             if let Some(device) = device {

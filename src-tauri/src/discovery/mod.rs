@@ -309,7 +309,7 @@ pub async fn run(shared: Shared, identity: Result<Device, String>) {
     };
     #[cfg(desktop)]
     tokio::spawn(vpn::discover(shared.clone(), local.id));
-    tokio::join!(direct::announce_by_ip(&beacon), run_lan(&shared, &local, &beacon));
+    tokio::join!(direct::announce_by_ip(&beacon, shared.clone(), local.id), run_lan(&shared, &local, &beacon));
 }
 
 async fn run_lan(shared: &Shared, local: &Device, beacon: &[u8]) {
