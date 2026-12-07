@@ -657,7 +657,7 @@ code {
   margin-top: 2px;
 }
 
-.workspace[hidden] {
+:is(.workspace, .history)[hidden] {
   display: none;
 }
 .view-switch {
@@ -1383,23 +1383,20 @@ code {
       clip-path: circle(150vmax at var(--theme-origin));
     }
   }
-  :is(.workspace:not([hidden]), .history) {
-    animation: section-enter 220ms ease-out both;
-  }
-  @keyframes section-enter {
-    from { opacity: 0; transform: translateY(6px); }
+  @supports not selector(:active-view-transition-type(airpeer-view)) {
+    :is(.workspace, .history):not([hidden]) {
+      animation: section-enter 220ms ease-out both;
+    }
+    @keyframes section-enter {
+      from { opacity: 0; transform: translateY(6px); }
+    }
   }
   @supports selector(:active-view-transition-type(airpeer-view)) {
-    :root:active-view-transition-type(airpeer-view) :is(.workspace:not([hidden]), .history) {
-      animation: none;
+    :root:active-view-transition-type(airpeer-view) {
+      view-transition-name: none;
+    }
+    :root:active-view-transition-type(airpeer-view) :is(.workspace, .history):not([hidden]) {
       view-transition-name: airpeer-content;
-    }
-    :root:active-view-transition-type(airpeer-view)::view-transition-old(root) {
-      animation: none;
-      opacity: 0;
-    }
-    :root:active-view-transition-type(airpeer-view)::view-transition-new(root) {
-      animation: none;
     }
     :root:active-view-transition-type(airpeer-view)::view-transition-group(airpeer-content) {
       animation-duration: 260ms;
