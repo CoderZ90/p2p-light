@@ -42,7 +42,7 @@ type Snapshot = {
     local: Device | null;
     active: boolean;
     error: string | null;
-    peers: (Device & { address: string })[];
+    peers: (Device & { address: string; via_vpn?: boolean })[];
 };
 
 function sameProgress(a: TransferSnapshot['sending'], b: TransferSnapshot['sending']) {
@@ -448,7 +448,7 @@ function App() {
                                         <div className="peer-info">
                                             <strong>{peer.name}</strong>
                                             <span className="platform">
-                                                {peer.platform}
+                                                {peer.platform}{peer.via_vpn && ' · VPN'}
                                             </span>
                                             <code className="address">
                                                 {peer.address}

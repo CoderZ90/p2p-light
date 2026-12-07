@@ -1,6 +1,7 @@
 pub mod protocol;
 pub mod direct;
 mod registry;
+mod vpn;
 
 use protocol::{Device, MAX_BYTES};
 use registry::{Peer, Registry};
@@ -306,6 +307,8 @@ pub async fn run(shared: Shared, identity: Result<Device, String>) {
             return;
         }
     };
+    #[cfg(desktop)]
+    tokio::spawn(vpn::discover(shared.clone(), local.id));
     tokio::join!(direct::announce_by_ip(&beacon), run_lan(&shared, &local, &beacon));
 }
 
