@@ -36,6 +36,7 @@ pub(super) struct Slot {
     pub path: PathBuf,
     pub state: FileState,
     pub checkpoint: Option<(tempfile::NamedTempFile, u64)>,
+    pub check_duplicate: bool,
 }
 
 pub(super) struct Batch {
@@ -67,6 +68,7 @@ impl Batch {
                     path,
                     state: FileState::Waiting,
                     checkpoint: None,
+                    check_duplicate: false,
                 })
                 .collect(),
             cancel: CancellationToken::new(),
@@ -84,6 +86,28 @@ impl Batch {
             .iter()
             .filter(|slot| slot.state == FileState::Writing)
             .count()
+    }
+
+    pub fn prepare_duplicate_checks(&mut self) -> Vec<usize> {
+        let mut candidates = Vec::new();
+        for (index, (slot, file)) in self.slots.iter_mut().zip(&self.offer.files).enumerate() {
+            if super::destination::duplicate_candidate(&slot.path, file.size) {
+                slot.check_duplicate = true;
+                candidates.push(index);
+            }
+        }
+        if !candidates.is_empty() {
+            self.deadline = Instant::now() + wire::RESUME_WINDOW;
+        }
+        candidates
+    }
+
+    pub fn idle_window(&self) -> std::time::Duration {
+        if self.offer.sender_verified || self.slots.iter().any(|slot| slot.check_duplicate) {
+            wire::RESUME_WINDOW
+        } else {
+            wire::START_TIMEOUT
+        }
     }
 }
 
@@ -165,12 +189,7 @@ impl State {
         batch.last_saved_entry = entry.saved_directory.as_ref().map(|_| entry.id);
         batch.slots[index].path = path.to_owned();
         batch.slots[index].state = FileState::Saved;
-        batch.deadline = Instant::now()
-            + if batch.offer.sender_verified {
-                wire::RESUME_WINDOW
-            } else {
-                wire::START_TIMEOUT
-            };
+        batch.deadline = Instant::now() + batch.idle_window();
         self.history.record(entry);
         self.finish_batch();
     }
