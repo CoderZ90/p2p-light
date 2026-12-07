@@ -6,6 +6,35 @@ use tempfile::NamedTempFile;
 
 const MAX_SUFFIX: u32 = 1000;
 
+pub(super) fn duplicate_candidate(path: &Path, size: u64) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == size)
+}
+
+pub(super) async fn matches(path: &Path, size: u64, expected: [u8; 32]) -> bool {
+    let Ok(before) = tokio::fs::symlink_metadata(path).await else {
+        return false;
+    };
+    if !before.is_file() || before.len() != size {
+        return false;
+    }
+    let Ok(mut existing) = tokio::fs::File::open(path).await else {
+        return false;
+    };
+    let Ok(opened) = existing.metadata().await else {
+        return false;
+    };
+    let stamp = before.modified().ok();
+    if !opened.is_file() || opened.len() != size || stamp.is_none() || opened.modified().ok() != stamp {
+        return false;
+    }
+    if super::digest::file(&mut existing, size).await.ok() != Some(expected) {
+        return false;
+    }
+    tokio::fs::symlink_metadata(path).await.is_ok_and(|after| {
+        after.is_file() && after.len() == size && after.modified().ok() == stamp
+    })
+}
+
 pub(super) fn publish(
     mut staged: NamedTempFile,
     destination: &Path,
