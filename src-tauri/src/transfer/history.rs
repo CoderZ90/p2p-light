@@ -176,6 +176,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn legacy_receives_still_have_a_folder_but_no_exact_desktop_filename() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = Entry::new("offered.txt".into(), 2, "A".into(), "B".into(), Direction::Received)
+            .with_location(&dir.path().join("saved-as.txt"));
+        let mut legacy = serde_json::to_value(entry).unwrap();
+        legacy.as_object_mut().unwrap().remove("saved_filename");
+        let legacy: Entry = serde_json::from_value(legacy).unwrap();
+        let id = legacy.id;
+        let mut history = History::default();
+        history.record(legacy);
+        assert_eq!(history.saved_directory(id).unwrap(), dir.path());
+        if !cfg!(target_os = "android") {
+            assert!(history.saved_file(id).is_none());
+        }
+    }
+
+    #[test]
     fn history_from_before_batch_grouping_loads_without_a_batch_id() {
         let mut entry = serde_json::to_value(
             Entry::new(

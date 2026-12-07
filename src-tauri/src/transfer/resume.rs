@@ -436,7 +436,7 @@ mod tests {
         content.extend_from_slice(b"final chunk");
         std::fs::write(&source, &content).unwrap();
         let ticket = Uuid::new_v4();
-        receiver.0.lock().unwrap().incoming = Some(Incoming::Active(Batch::new(
+        let mut batch = Batch::new(
             Offer {
                 id: Uuid::new_v4(),
                 sender: "Paired sender".into(),
@@ -451,7 +451,9 @@ mod tests {
             },
             ticket,
             vec![destination.clone()],
-        )));
+        );
+        batch.keep_both = true;
+        receiver.0.lock().unwrap().incoming = Some(Incoming::Active(batch));
         let url = format!("https://127.0.0.1:{port}/v2/resume/{ticket}/0");
         let first = &content[..CHUNK_SIZE];
         let client = tls::client(&pin).unwrap();
@@ -487,6 +489,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::CONFLICT);
         drop(client);
         assert!(!destination.exists());
+        std::fs::write(&destination, b"existing file").unwrap();
         let sender = Transfers::default();
         let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
         let job = sender.begin_send(
@@ -496,7 +499,8 @@ mod tests {
         );
         let client = tls::client(&pin).unwrap();
         assert_eq!(send(&client, &url, &draft, &job).await.unwrap(), Some(true));
-        assert_eq!(std::fs::read(&destination).unwrap(), content);
+        assert_eq!(std::fs::read(&destination).unwrap(), b"existing file");
+        assert_eq!(std::fs::read(folder.path().join("received (1).bin")).unwrap(), content);
         assert_eq!(
             client.get(url).send().await.unwrap().status(),
             StatusCode::CREATED

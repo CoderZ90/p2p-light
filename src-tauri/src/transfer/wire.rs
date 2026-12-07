@@ -1167,7 +1167,7 @@ mod tests {
                 .decide(offer.id, Some(existing.clone()), false)
                 .is_err());
             service
-                .decide(offer.id, Some(saved.clone()), false)
+                .decide_with_conflicts(offer.id, Some(existing.clone()), false, true)
                 .unwrap();
             assert_eq!(tokio::fs::read(existing).await.unwrap(), b"keep me");
         };
@@ -1183,8 +1183,9 @@ mod tests {
             approving
         );
         assert!(sent.unwrap() == SendResult::Sent);
-        assert_eq!(tokio::fs::read(saved).await.unwrap(), blob);
-        assert_eq!(service.snapshot().notice.unwrap().text, "Saved source.bin.");
+        let saved = dir.path().join("existing (1).bin");
+        assert_eq!(tokio::fs::read(&saved).await.unwrap(), blob);
+        assert_eq!(service.snapshot().notice.unwrap().text, "Saved existing (1).bin.");
         let restored = history::History::load(dir.path());
         let entries = serde_json::to_value(restored.entries()).unwrap();
         assert_eq!(entries[0]["filename"], "source.bin");
@@ -1192,6 +1193,7 @@ mod tests {
         assert_eq!(entries[0]["to"], "Receiver");
         let id = service.snapshot().notice.unwrap().history_id.unwrap();
         assert_eq!(restored.saved_directory(id).unwrap(), dir.path());
+        assert_eq!(restored.saved_file(id).unwrap(), saved);
     }
 
     #[tokio::test]

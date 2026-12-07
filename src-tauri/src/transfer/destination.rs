@@ -53,3 +53,41 @@ fn numbered(destination: &Path, suffix: u32) -> io::Result<PathBuf> {
     }
     Ok(destination.with_file_name(name))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, io::Write};
+
+    #[test]
+    fn keep_both_preserves_existing_files_and_skips_taken_suffixes() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = directory.path().join("notes.txt");
+        let first = directory.path().join("notes (1).txt");
+        fs::write(&original, b"original").unwrap();
+        fs::write(&first, b"previous copy").unwrap();
+
+        let staged = NamedTempFile::new_in(directory.path()).unwrap();
+        assert_eq!(
+            publish(staged, &original, false).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+
+        let mut staged = NamedTempFile::new_in(directory.path()).unwrap();
+        staged.write_all(b"incoming").unwrap();
+        let copy = publish(staged, &original, true).unwrap();
+        assert_eq!(copy, directory.path().join("notes (2).txt"));
+        assert_eq!(fs::read(copy).unwrap(), b"incoming");
+        assert_eq!(fs::read(original).unwrap(), b"original");
+        assert_eq!(fs::read(first).unwrap(), b"previous copy");
+    }
+
+    #[test]
+    fn long_unicode_names_keep_their_extension() {
+        let name = format!("{}.txt", "é".repeat(125));
+        let copy = numbered(Path::new(&name), 12).unwrap();
+        let name = copy.to_str().unwrap();
+        assert!(name.ends_with(" (12).txt"));
+        assert!(name.len() <= 255);
+    }
+}
