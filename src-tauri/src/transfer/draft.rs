@@ -132,6 +132,15 @@ impl Draft {
         }
         Ok(())
     }
+
+    pub(super) async fn digest(&self) -> Result<[u8; 32], String> {
+        let mut file = self.open().await?;
+        let digest = super::digest::file(&mut file, self.preview.size)
+            .await
+            .map_err(|_| "Could not verify the selected file.")?;
+        self.validate_open(&file).await?;
+        Ok(digest)
+    }
 }
 
 #[cfg(test)]
