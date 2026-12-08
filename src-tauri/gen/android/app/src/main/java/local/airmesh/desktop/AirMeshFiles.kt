@@ -1,8 +1,11 @@
 package local.airmesh.desktop
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -28,6 +31,55 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
 
     @Command
     fun launchUpdate(invoke: Invoke) = updater.launch(invoke)
+
+    @Command
+    fun backgroundReceivingStatus(invoke: Invoke) {
+        activity.runOnUiThread {
+            invoke.resolveObject(mapOf("enabled" to BackgroundReceiveService.enabled))
+        }
+    }
+
+    @Command
+    fun setBackgroundReceiving(invoke: Invoke) {
+        val enabled = invoke.getArgs().getBoolean("enabled")
+        activity.runOnUiThread {
+            if (enabled && Build.VERSION.SDK_INT >= 37 &&
+                activity.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
+                invoke.reject("Allow local network access in Android settings to receive files.")
+                return@runOnUiThread
+            }
+            if (enabled && Build.VERSION.SDK_INT >= 33 &&
+                activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                (activity as WryActivity).requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) {
+                    applyBackgroundReceiving(invoke, true)
+                }
+            } else {
+                applyBackgroundReceiving(invoke, enabled)
+            }
+        }
+    }
+
+    private fun applyBackgroundReceiving(invoke: Invoke, enabled: Boolean) {
+        if (enabled && !BackgroundReceiveService.canNotify(activity)) {
+            invoke.reject("Allow Airpeer notifications in Android settings to receive in the background.")
+            return
+        }
+        try {
+            BackgroundReceiveService.setEnabled(activity, enabled)
+            invoke.resolveObject(mapOf("enabled" to BackgroundReceiveService.enabled))
+        } catch (_: RuntimeException) {
+            invoke.reject("Could not start background receiving. Open Airpeer and try again.")
+        }
+    }
+
+    @Command
+    fun updateIncomingNotification(invoke: Invoke) {
+        val id = invoke.getArgs().optString("offerId").ifEmpty { null }
+        activity.runOnUiThread {
+            BackgroundReceiveService.setOffer(id)
+            invoke.resolve()
+        }
+    }
 
     @Command
     fun choose(invoke: Invoke) {

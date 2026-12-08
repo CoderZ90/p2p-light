@@ -474,6 +474,8 @@ pub fn run() {
             let state = app.state::<Shared>().inner().clone();
             let storage = app.path().app_data_dir().map_err(|e| e.to_string());
             let service = app.state::<Transfers>().inner().clone();
+            #[cfg(target_os = "android")]
+            android::watch_incoming_offers(app.handle().clone(), &service);
             let startup_service = service.clone();
             let startup = tauri::async_runtime::spawn_blocking(move || {
                 let dir = storage?;
@@ -515,6 +517,10 @@ pub fn run() {
             android::check_update,
             #[cfg(target_os = "android")]
             android::install_update,
+            #[cfg(target_os = "android")]
+            android::background_receiving_status,
+            #[cfg(target_os = "android")]
+            android::set_background_receiving,
             discovery_snapshot,
             discovery::direct::connection_links,
             discovery::direct::open_connection_link,

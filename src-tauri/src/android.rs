@@ -17,6 +17,47 @@ pub fn init() -> TauriPlugin<Wry> {
         .build()
 }
 
+pub(crate) fn watch_incoming_offers(app: AppHandle, transfers: &Transfers) {
+    let mut offers = transfers.watch_incoming_offers();
+    tauri::async_runtime::spawn(async move {
+        while offers.changed().await.is_ok() {
+            let id = offers.borrow_and_update().map(|id| id.to_string());
+            let call = app.state::<PluginHandle<Wry>>();
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                call.run_mobile_plugin_async::<serde_json::Value>(
+                    "updateIncomingNotification",
+                    json!({ "offerId": id.unwrap_or_default() }),
+                ),
+            )
+            .await;
+        }
+    });
+}
+
+#[derive(Deserialize)]
+struct BackgroundReceiving {
+    enabled: bool,
+}
+
+#[tauri::command]
+pub async fn background_receiving_status(app: AppHandle) -> Result<bool, String> {
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin_async::<BackgroundReceiving>("backgroundReceivingStatus", json!({}))
+        .await
+        .map(|status| status.enabled)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn set_background_receiving(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin_async::<BackgroundReceiving>("setBackgroundReceiving", json!({ "enabled": enabled }))
+        .await
+        .map(|status| status.enabled)
+        .map_err(|error| error.to_string())
+}
+
 #[derive(Deserialize)]
 struct AvailableUpdate {
     version: Option<String>,

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -17,12 +18,23 @@ class MainActivity : TauriActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
+        if (intent.action != BackgroundReceiveService.REVIEW) setIntent(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (BackgroundReceiveService.enabled && moveTaskToBack(true)) return
+                isEnabled = false
+                try {
+                    onBackPressedDispatcher.onBackPressed()
+                } finally {
+                    isEnabled = true
+                }
+            }
+        })
         val content = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val safeArea = insets.getInsets(
@@ -37,6 +49,11 @@ class MainActivity : TauriActivity() {
             checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK), 1)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        BackgroundReceiveService.setVisible(true)
     }
 
     override fun onResume() {
@@ -56,6 +73,7 @@ class MainActivity : TauriActivity() {
     }
 
     override fun onStop() {
+        BackgroundReceiveService.setVisible(false)
         super.onStop()
         if (!isChangingConfigurations) {
             getSharedPreferences("updates", MODE_PRIVATE).edit().putBoolean("checkOnReturn", true).apply()
