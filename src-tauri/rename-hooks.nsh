@@ -26,11 +26,27 @@ Var LegacyInstallDir
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ${If} $SENDTO != ""
+  ${AndIfNot} ${FileExists} "$SENDTO\Airpeer.lnk"
+    CreateShortCut "$SENDTO\Airpeer.lnk" "$INSTDIR\airmesh.exe" "--send-to-airpeer"
+  ${EndIf}
+
   ${If} $LegacyInstallDir != ""
   ${AndIf} $INSTDIR == $LegacyInstallDir
     !insertmacro RenameLegacyShortcut "$SMPROGRAMS"
     !insertmacro RenameLegacyShortcut "$DESKTOP"
     DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\AirMesh"
     DeleteRegKey SHCTX "Software\airmesh\AirMesh"
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $SENDTO != ""
+  ${AndIf} ${FileExists} "$SENDTO\Airpeer.lnk"
+    !insertmacro IsShortcutTarget "$SENDTO\Airpeer.lnk" "$INSTDIR\airmesh.exe"
+    Pop $ShortcutTargetMatches
+    ${If} $ShortcutTargetMatches = 1
+      Delete "$SENDTO\Airpeer.lnk"
+    ${EndIf}
   ${EndIf}
 !macroend
