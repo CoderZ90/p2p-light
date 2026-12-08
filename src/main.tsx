@@ -8,6 +8,7 @@ import {
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Volume2, VolumeX } from 'lucide-react';
 import { UpdatePrompt } from './update-prompt';
@@ -24,6 +25,7 @@ import {
     TransferHistory,
     FolderAction,
     isAndroid,
+    isWindows,
     type Notice,
     type TransferSnapshot,
 } from './transfers';
@@ -172,25 +174,29 @@ function App() {
     const { data, transfers, rememberCode, problem } = useAirpeer();
     const [selected, setSelected] = useState<Pick<Device, 'id' | 'name' | 'transfer_batch'> | null>(null);
     const [sharedCount, setSharedCount] = useState(0);
+    const sharedRequest = useRef(0);
+    const refreshSharedFiles = useCallback(() => {
+        if (document.hidden) return;
+        const request = ++sharedRequest.current;
+        void invoke<number>('shared_file_count').then(
+            count => { if (request === sharedRequest.current) setSharedCount(count); },
+            console.warn,
+        );
+    }, []);
     useEffect(() => {
-        if (!isAndroid || !isTauri()) return;
-        let active = true;
-        function refreshSharedFiles() {
-            if (document.hidden) return;
-            void invoke<number>('shared_file_count').then(
-                count => { if (active) setSharedCount(count); },
-                console.warn,
-            );
-        }
-        refreshSharedFiles();
+        if ((!isAndroid && !isWindows) || !isTauri()) return;
+        const listener = isWindows ? listen('airpeer-explorer-files', refreshSharedFiles) : null;
+        if (listener) void listener.then(refreshSharedFiles, console.warn);
+        else refreshSharedFiles();
         window.addEventListener('focus', refreshSharedFiles);
         document.addEventListener('visibilitychange', refreshSharedFiles);
         return () => {
-            active = false;
+            sharedRequest.current++;
             window.removeEventListener('focus', refreshSharedFiles);
             document.removeEventListener('visibilitychange', refreshSharedFiles);
+            if (listener) void listener.then(unlisten => unlisten(), () => undefined);
         };
-    }, []);
+    }, [refreshSharedFiles]);
     const [view, setView] = useState<'devices' | 'history'>('devices');
     const [historyVisited, setHistoryVisited] = useState(false);
     const requestedView = useRef(view);
@@ -262,6 +268,14 @@ function App() {
         const id = ++toastId.current;
         setToast({ ...notice, id });
     }, []);
+    async function clearExplorerFiles() {
+        try {
+            await invoke('clear_explorer_files');
+            refreshSharedFiles();
+        } catch (error) {
+            notify({ text: String(error), error: true });
+        }
+    }
     const dismiss = useCallback((id: number) => {
         setToast((current) => (current?.id === id ? null : current));
     }, []);
@@ -343,7 +357,12 @@ function App() {
                 </div>
 
                 {sharedCount > 0 && (
-                    <p role="status">{sharedCount} {sharedCount === 1 ? 'file' : 'files'} shared from Android. Choose a device or use Direct connection.</p>
+                    <div>
+                        <p role="status">{sharedCount} {sharedCount === 1 ? 'file' : 'files'} shared from {isWindows ? 'File Explorer' : 'Android'}. Choose a device or use Direct connection.</p>
+                        {isWindows && <button className="transfer-button subtle" type="button" onClick={() => void clearExplorerFiles()}>
+                            Clear shared files
+                        </button>}
+                    </div>
                 )}
                 <nav className="view-switch" aria-label="Airpeer views">
                     <button
@@ -513,9 +532,7 @@ function App() {
                     key={selected.id}
                     peer={selected}
                     sharedCount={sharedCount}
-                    onSharedUsed={() => {
-                        void invoke<number>('shared_file_count').then(setSharedCount, console.warn);
-                    }}
+                    onSharedUsed={refreshSharedFiles}
                     ownCode={transfers?.code ?? null}
                     progress={transfers?.sending ?? null}
                     close={() => setSelected(null)}

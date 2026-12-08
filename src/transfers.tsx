@@ -5,6 +5,7 @@ import { Download, FolderOpen } from 'lucide-react';
 import { Dialog } from './dialog';
 
 export const isAndroid = /Android/i.test(navigator.userAgent);
+export const isWindows = /Windows/i.test(navigator.userAgent);
 
 type FileInfo = { filename: string; size: number };
 type Offer = { files: FileInfo[]; id: string; sender: string; filename: string; size: number; sender_verified: boolean; can_remember: boolean };
@@ -462,9 +463,14 @@ export function SendTransfer({
         setFailure('');
         try {
             const options = { peerId: peer.id, draftId: files[0]?.id ?? null };
-            const queue = dropId
-                ? await invoke<Preview[]>('stage_dropped_files', { ...options, dropId })
-                : await invoke<Preview[] | null>('choose_file', shared ? { ...options, shared } : options);
+            let queue: Preview[] | null;
+            if (dropId) {
+                queue = await invoke('stage_dropped_files', { ...options, dropId });
+            } else if (shared && isWindows) {
+                queue = await invoke('stage_explorer_files', options);
+            } else {
+                queue = await invoke('choose_file', shared ? { ...options, shared } : options);
+            }
             if (queue?.length) {
                 setFiles(queue);
                 setSelectedId(queue[files.length]?.id ?? queue[0].id);
