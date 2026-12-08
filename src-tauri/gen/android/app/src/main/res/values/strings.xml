@@ -1,4 +1,11 @@
 <resources>
     <string name="app_name">"Airpeer"</string>
     <string name="main_activity_title">"Airpeer"</string>
+    <string name="background_listening_channel">Background receiving</string>
+    <string name="background_listening_title">Airpeer is listening</string>
+    <string name="background_listening_detail">Transfers require your approval.</string>
+    <string name="background_listening_stop">Stop listening</string>
+    <string name="incoming_transfer_channel">Incoming transfers</string>
+    <string name="incoming_transfer_title">Incoming Airpeer transfer</string>
+    <string name="incoming_transfer_detail">Open Airpeer to review the request.</string>
 </resources>
