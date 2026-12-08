@@ -1,6 +1,8 @@
 #[cfg(target_os = "android")]
 mod android;
 mod discovery;
+#[cfg(windows)]
+mod explorer;
 mod identity;
 mod net;
 mod transfer;
@@ -428,6 +430,10 @@ fn local_device(dir: &std::path::Path) -> Result<Device, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .manage(explorer::ExplorerFiles::default())
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| explorer::activate(app, args)));
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::init());
     #[cfg(desktop)]
@@ -471,6 +477,8 @@ pub fn run() {
         .manage(Transfers::default())
         .manage(Outgoing::default())
         .setup(|app| {
+            #[cfg(windows)]
+            explorer::queue(app.handle(), std::env::args_os());
             let state = app.state::<Shared>().inner().clone();
             let storage = app.path().app_data_dir().map_err(|e| e.to_string());
             let service = app.state::<Transfers>().inner().clone();
@@ -536,6 +544,12 @@ pub fn run() {
             android::choose_file,
             #[cfg(target_os = "android")]
             android::shared_file_count,
+            #[cfg(windows)]
+            explorer::shared_file_count,
+            #[cfg(windows)]
+            explorer::clear_explorer_files,
+            #[cfg(windows)]
+            explorer::stage_explorer_files,
             #[cfg(desktop)]
             stage_dropped_files,
             file_preview,
