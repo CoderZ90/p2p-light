@@ -15,6 +15,12 @@ let historyReads = 0;
 let historyRevision = 1;
 let backgroundReceiving = false;
 let notificationPermission = false;
+const windows = /Windows/i.test(navigator.userAgent);
+let sharedFiles = windows ? 1 : 0;
+let explorerListener;
+let stagedExplorer;
+let sendCalls = 0;
+const callbacks = new Map();
 let tabCapture;
 const startTransition = document.startViewTransition?.bind(document);
 if (startTransition) {
@@ -34,7 +40,11 @@ let offer = {
 window.isTauri = true;
 window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' } },
-    transformCallback: () => 1,
+    transformCallback(callback) {
+        const id = callbacks.size + 1;
+        callbacks.set(id, callback);
+        return id;
+    },
     async invoke(command, args) {
         if (command === 'transfer_snapshot') {
             return { code: null, error: null, offer, receiving: null, sending: null,
@@ -46,7 +56,7 @@ window.__TAURI_INTERNALS__ = {
                 active: true, error: null,
                 peers: [{
                     id: 'vpn-peer', name: 'VPN laptop', platform: 'windows', via_vpn: true,
-                    address: '100.64.1.2', transfer_port: 47733, transfer_fingerprint: 'fixture',
+                    address: '100.64.1.2', transfer_port: 47733, transfer_fingerprint: 'fixture', transfer_batch: true,
                 }],
             };
         }
@@ -70,6 +80,16 @@ window.__TAURI_INTERNALS__ = {
             }], error: null };
         }
         if (command === 'background_receiving_status') return backgroundReceiving;
+        if (command === 'plugin:event|listen' && args.event === 'airpeer-explorer-files') explorerListener = args.handler;
+        if (command === 'shared_file_count') return sharedFiles;
+        if (command === 'clear_explorer_files') sharedFiles = 0;
+        if (command === 'trust_status') return { mode: 'remembered', name: 'VPN laptop' };
+        if (command === 'stage_explorer_files') {
+            stagedExplorer = args;
+            sharedFiles = 0;
+            return [{ id: 'explorer-file', filename: 'résumé.txt', size: 5, image: null, text: null, truncated: false }];
+        }
+        if (command === 'send_file') sendCalls++;
         if (command === 'set_background_receiving') {
             if (args.enabled && !notificationPermission) throw Error('Allow Airpeer notifications in Android settings.');
             backgroundReceiving = args.enabled;
@@ -141,6 +161,27 @@ window.addEventListener('load', async () => {
             await waitFor(() => toggle.getAttribute('aria-pressed') === 'false');
         } else if (button('Background receiving')) {
             throw new Error('Android control appeared on desktop');
+        }
+
+        if (windows) {
+            const clear = await waitFor(() => button('Clear shared files'));
+            if (!document.body.textContent.includes('1 file shared from File Explorer')) throw new Error('Startup selection was lost');
+            clear.click();
+            await waitFor(() => !button('Clear shared files'));
+            sharedFiles = 1;
+            callbacks.get(explorerListener)?.({ event: 'airpeer-explorer-files', id: 1 });
+            await waitFor(() => button('Clear shared files'));
+            if (stagedExplorer || sendCalls) throw new Error('Explorer selection acted without approval');
+            vpnPeer.click();
+            const useShared = await waitFor(() => {
+                const useFile = button('Use shared file');
+                return useFile && !useFile.disabled && useFile;
+            });
+            useShared.click();
+            await waitFor(() => document.querySelector('.preview-heading')?.textContent.includes('résumé.txt'));
+            if (stagedExplorer?.peerId !== 'vpn-peer' || sendCalls) throw new Error('Explorer did not populate the chosen recipient queue safely');
+            button('Cancel').click();
+            await waitFor(() => !document.querySelector('dialog[aria-labelledby="send-title"]'));
         }
 
         button('History').click();

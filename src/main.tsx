@@ -186,7 +186,10 @@ function App() {
     useEffect(() => {
         if ((!isAndroid && !isWindows) || !isTauri()) return;
         const listener = isWindows ? listen('airpeer-explorer-files', refreshSharedFiles) : null;
-        if (listener) void listener.then(refreshSharedFiles, console.warn);
+        if (listener) void listener.then(refreshSharedFiles, error => {
+            console.warn(error);
+            refreshSharedFiles();
+        });
         else refreshSharedFiles();
         window.addEventListener('focus', refreshSharedFiles);
         document.addEventListener('visibilitychange', refreshSharedFiles);

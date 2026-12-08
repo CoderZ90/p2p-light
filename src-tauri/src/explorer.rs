@@ -97,3 +97,44 @@ pub(crate) async fn stage_explorer_files(
     }
     Ok(queue)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paths(args: &[&str]) -> Option<Vec<PathBuf>> {
+        selected_paths(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn explicit_explorer_launch_preserves_spaces_and_unicode() {
+        let files = [r"C:\My files\résumé.txt", r"\\server\Share\第二.txt"];
+        assert_eq!(
+            paths(&["airmesh.exe", FLAG, files[0], files[1]]),
+            Some(files.into_iter().map(PathBuf::from).collect())
+        );
+        assert!(paths(&["airmesh.exe", files[0]]).is_none());
+        assert!(paths(&["airmesh.exe", FLAG]).is_none());
+    }
+
+    #[test]
+    fn malformed_arguments_do_not_become_file_selections() {
+        for input in [
+            "--flag",
+            "relative.txt",
+            r"C:relative.txt",
+            r"\\.\PhysicalDrive0",
+        ] {
+            assert!(paths(&["airmesh.exe", FLAG, input]).is_none(), "{input}");
+        }
+    }
+
+    #[test]
+    fn oversized_selections_reach_existing_batch_limit_without_growing_the_queue() {
+        let args = ["airmesh.exe", FLAG]
+            .into_iter()
+            .chain(std::iter::repeat_n(r"C:\file.txt", MAX_FILES + 10))
+            .map(OsString::from);
+        assert_eq!(selected_paths(args).unwrap().len(), MAX_FILES + 1);
+    }
+}
