@@ -831,6 +831,46 @@ pub async fn send(
 mod tests {
     use super::*;
 
+    #[test]
+    fn background_alert_follows_only_live_pending_offers() {
+        let receiver = Transfers::default();
+        let mut alerts = receiver.watch_incoming_offers();
+        assert_eq!(*alerts.borrow_and_update(), None);
+
+        let publish = |id| {
+            let (decision, answer) = oneshot::channel();
+            receiver.0.lock().unwrap().set_incoming(Some(Incoming::Pending {
+                offer: Offer {
+                    id,
+                    sender: "Sender".into(),
+                    filename: "file.txt".into(),
+                    size: 1,
+                    files: vec![FileSpec { filename: "file.txt".into(), size: 1 }],
+                    sender_verified: true,
+                    can_remember: false,
+                },
+                decision,
+                grant: None,
+            }));
+            answer
+        };
+
+        let id = Uuid::new_v4();
+        let mut answer = publish(id);
+        assert_eq!(*alerts.borrow_and_update(), Some(id));
+        assert!(matches!(answer.try_recv(), Err(oneshot::error::TryRecvError::Empty)));
+        receiver.decide(id, None, false).unwrap();
+        assert!(matches!(answer.try_recv(), Ok(None)));
+        assert_eq!(*alerts.borrow_and_update(), None);
+
+        let next = Uuid::new_v4();
+        let _answer = publish(next);
+        drop(PendingOffer { service: receiver.clone(), id });
+        assert_eq!(*alerts.borrow_and_update(), Some(next));
+        drop(PendingOffer { service: receiver, id: next });
+        assert_eq!(*alerts.borrow_and_update(), None);
+    }
+
     #[tokio::test]
     async fn earlier_receipt_survives_a_later_transfer() {
         let receiver = Transfers::default();

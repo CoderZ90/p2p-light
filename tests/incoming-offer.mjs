@@ -13,6 +13,8 @@ let declines = 0;
 let accepted;
 let historyReads = 0;
 let historyRevision = 1;
+let backgroundReceiving = false;
+let notificationPermission = false;
 let tabCapture;
 const startTransition = document.startViewTransition?.bind(document);
 if (startTransition) {
@@ -67,6 +69,12 @@ window.__TAURI_INTERNALS__ = {
                 direction: 'received', timestamp: 0,
             }], error: null };
         }
+        if (command === 'background_receiving_status') return backgroundReceiving;
+        if (command === 'set_background_receiving') {
+            if (args.enabled && !notificationPermission) throw Error('Allow Airpeer notifications in Android settings.');
+            backgroundReceiving = args.enabled;
+            return backgroundReceiving;
+        }
         return null;
     },
 };
@@ -115,6 +123,25 @@ window.addEventListener('load', async () => {
         const vpnPeer = await waitFor(() => document.querySelector('button[aria-label="Send to VPN laptop"]'));
         if (!vpnPeer.closest('li').querySelector('.platform').textContent.includes('VPN') ||
             !button('Direct connection')) throw new Error('VPN peers or the manual fallback are missing');
+
+        if (android) {
+            const toggle = await waitFor(() => {
+                const control = button('Background receiving');
+                return control && !control.disabled && control;
+            });
+            if (toggle.getAttribute('aria-pressed') !== 'false') throw new Error('Receiving starts enabled');
+            toggle.click();
+            await waitFor(() => document.querySelector('.toast')?.textContent.includes('Allow Airpeer notifications'));
+            if (toggle.getAttribute('aria-pressed') !== 'false') throw new Error('Permission denial enabled receiving');
+            notificationPermission = true;
+            toggle.click();
+            await waitFor(() => toggle.getAttribute('aria-pressed') === 'true');
+            backgroundReceiving = false;
+            window.dispatchEvent(new Event('focus'));
+            await waitFor(() => toggle.getAttribute('aria-pressed') === 'false');
+        } else if (button('Background receiving')) {
+            throw new Error('Android control appeared on desktop');
+        }
 
         button('History').click();
         const search = await waitFor(() => document.querySelector('.history-filters input'));
