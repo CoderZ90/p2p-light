@@ -37,6 +37,8 @@ struct State {
     trust: trust::Store,
     error: Option<String>,
     incoming: Option<Incoming>,
+    #[cfg(any(test, target_os = "android"))]
+    incoming_offer: tokio::sync::watch::Sender<Option<Uuid>>,
     sending: Option<Arc<SendStatus>>,
     receipts: std::collections::VecDeque<Receipt>,
     notice: Option<Notice>,
@@ -51,6 +53,24 @@ struct Receipt {
 }
 
 impl State {
+    fn set_incoming(&mut self, incoming: Option<Incoming>) {
+        #[cfg(any(test, target_os = "android"))]
+        {
+            let next = match &incoming {
+                Some(Incoming::Pending { offer, .. }) => Some(offer.id),
+                _ => None,
+            };
+            self.incoming_offer.send_if_modified(|current| {
+                if *current == next {
+                    return false;
+                }
+                *current = next;
+                true
+            });
+        }
+        self.incoming = incoming;
+    }
+
     fn remember_receipt(&mut self, offer: Uuid, ticket: Option<Uuid>, saved: Vec<bool>, canceled: bool) {
         let now = Instant::now();
         self.receipts.retain(|receipt| receipt.expires > now);
@@ -85,7 +105,7 @@ impl State {
     fn expire_offer(&mut self) {
         if matches!(&self.incoming, Some(Incoming::Pending { decision, .. }) if decision.is_closed())
         {
-            self.incoming = None;
+            self.set_incoming(None);
         } else {
             self.finish_batch();
         }
@@ -110,7 +130,7 @@ impl State {
                 format!("Canceled receiving {}.", offer.filename),
                 false,
             ));
-            self.incoming = None;
+            self.set_incoming(None);
             self.remember_receipt(id, None, Vec::new(), true);
         }
         true
@@ -216,6 +236,11 @@ pub struct HistorySnapshot {
 }
 
 impl Transfers {
+    #[cfg(any(test, target_os = "android"))]
+    pub(crate) fn watch_incoming_offers(&self) -> tokio::sync::watch::Receiver<Option<Uuid>> {
+        self.0.lock().unwrap().incoming_offer.subscribe()
+    }
+
     pub fn listens_on_ipv6(&self) -> bool {
         self.0.lock().unwrap().listens_on_ipv6
     }
@@ -496,6 +521,7 @@ impl Transfers {
             offer, decision, ..
         }) = state.incoming.take()
         {
+            state.set_incoming(None);
             if let Some(paths) = paths {
                 let ticket = Uuid::new_v4();
                 let acceptance = if pairing_grant.is_some() {
@@ -522,7 +548,7 @@ impl Transfers {
                 }
                 // The first upload or duplicate check proves the sender received the ticket.
                 batch.pairing_grant = pairing_grant;
-                state.incoming = Some(Incoming::Active(batch));
+                state.set_incoming(Some(Incoming::Active(batch)));
             } else {
                 let _ = decision.send(None);
             }

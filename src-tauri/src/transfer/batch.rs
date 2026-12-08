@@ -174,7 +174,7 @@ impl State {
         let mut notice = Notice::new(text, saved < total && !canceled).with_location(batch.last_saved_entry);
         notice.receive_complete = saved == total;
         self.notice = Some(notice);
-        self.incoming = None;
+        self.set_incoming(None);
         self.remember_receipt(offer, Some(ticket), files, canceled);
     }
 

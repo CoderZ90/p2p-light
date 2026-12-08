@@ -232,7 +232,7 @@ async fn offer(
         if state.incoming.is_some() {
             return Err(StatusCode::CONFLICT);
         }
-        state.incoming = Some(Incoming::Pending {
+        state.set_incoming(Some(Incoming::Pending {
             offer: Offer {
                 id,
                 sender,
@@ -244,14 +244,26 @@ async fn offer(
             },
             decision,
             grant,
-        });
+        }));
     }
+    let _pending = PendingOffer { service, id };
     match timeout(OFFER_TIMEOUT, answer).await {
         Ok(Ok(Some(approval))) => Ok(approval),
         Ok(_) => Err(StatusCode::FORBIDDEN),
-        Err(_) => {
-            let _ = service.decide(id, None, false);
-            Err(StatusCode::REQUEST_TIMEOUT)
+        Err(_) => Err(StatusCode::REQUEST_TIMEOUT),
+    }
+}
+
+struct PendingOffer {
+    service: Transfers,
+    id: Uuid,
+}
+
+impl Drop for PendingOffer {
+    fn drop(&mut self) {
+        let mut state = self.service.0.lock().unwrap();
+        if matches!(&state.incoming, Some(Incoming::Pending { offer, .. }) if offer.id == self.id) {
+            state.set_incoming(None);
         }
     }
 }
