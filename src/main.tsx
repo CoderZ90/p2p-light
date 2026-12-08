@@ -14,6 +14,7 @@ import { UpdatePrompt } from './update-prompt';
 import { AccentPicker } from './accent';
 import { DirectConnect } from './direct-connect';
 import { PairedDevices } from './paired-devices';
+import { BackgroundReceiving } from './background-receiving';
 import { useReceiveSound } from './receive-sound';
 import {
     DeviceCode,
@@ -134,10 +135,12 @@ function useAirpeer() {
             void refresh();
         }
         document.addEventListener('visibilitychange', visibilityChanged);
+        if (isAndroid) window.addEventListener('focus', visibilityChanged);
         void refresh();
         return () => {
             closed = true;
             document.removeEventListener('visibilitychange', visibilityChanged);
+            if (isAndroid) window.removeEventListener('focus', visibilityChanged);
             clearTimeout(timer);
         };
     }, []);
@@ -393,6 +396,7 @@ function App() {
                             )}
                             {local?.transfer_port && <PairedDevices />}
                             {local?.transfer_port && <DirectConnect connect={setSelected} />}
+                            {isAndroid && local?.transfer_port && <BackgroundReceiving notify={notify} />}
                         </div>
                         {transfers?.error && (
                             <p className="transfer-error" role="status">
