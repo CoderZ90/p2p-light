@@ -106,8 +106,12 @@ class BackgroundReceiveService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-        manager.notify(INCOMING_ID, notification)
-        postedOffer = offer
+        try {
+            manager.notify(INCOMING_ID, notification)
+            postedOffer = offer
+        } catch (_: SecurityException) {
+            stopListening()
+        }
     }
 
     companion object {

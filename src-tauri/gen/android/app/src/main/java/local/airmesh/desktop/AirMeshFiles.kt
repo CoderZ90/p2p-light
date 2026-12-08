@@ -35,6 +35,9 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
     @Command
     fun backgroundReceivingStatus(invoke: Invoke) {
         activity.runOnUiThread {
+            if (BackgroundReceiveService.enabled && !BackgroundReceiveService.canNotify(activity)) {
+                BackgroundReceiveService.setEnabled(activity, false)
+            }
             invoke.resolveObject(mapOf("enabled" to BackgroundReceiveService.enabled))
         }
     }

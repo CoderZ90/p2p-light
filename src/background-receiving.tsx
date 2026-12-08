@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { Bell, BellOff } from 'lucide-react';
 import type { Notice } from './transfers';
 
 export function BackgroundReceiving({ notify }: { notify: (notice: Notice) => void }) {
@@ -46,10 +47,13 @@ export function BackgroundReceiving({ notify }: { notify: (notice: Notice) => vo
         }
     }
 
+    const Icon = enabled ? Bell : BellOff;
     return (
-        <button type="button" className={enabled ? 'transfer-button' : 'transfer-button subtle'}
+        <button type="button" className={`transfer-button inline-flex items-center gap-2${enabled ? '' : ' subtle'}`}
             aria-pressed={enabled === true} disabled={enabled === null || working}
+            aria-busy={working}
             onClick={() => void toggle()}>
+            <Icon size={17} aria-hidden="true" />
             Background receiving
         </button>
     );
