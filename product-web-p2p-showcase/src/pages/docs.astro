@@ -19,12 +19,15 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
         <aside aria-label="Documentation topics">
             <strong>On this page</strong>
             <a href="#setup">Getting connected</a>
+            <a href="#qr-connect">Connect with an offline QR code</a>
             <a href="#vpn">VPN and manual IP</a>
             <a href="#wired">Wired transfers without internet</a>
             <a href="#pair">Your first transfer</a>
+            <a href="#batch-results">Batch results and retry</a>
             <a href="#windows-send-to">Send from Windows File Explorer</a>
             <a href="#background-receiving">Android background receiving</a>
             <a href="#history">Searching transfer history</a>
+            <a href="#open-received-file">Open a received file</a>
             <a href="#receive-sound">Receive sound</a>
             <a href="#performance">Performance and motion</a>
             <a href="#help">Troubleshooting</a>
@@ -40,6 +43,46 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                 <a class="text-link" href="/#downloads">
                     Choose your build <ArrowUpRight />
                 </a>
+            </section>
+            <section id="qr-connect">
+                <h2>Connect with an offline QR code</h2>
+                <p>
+                    In Airpeer 0.1.21 and later, scan the receiver’s connection
+                    link instead of typing its IP address. Both devices need
+                    to be able to reach each other over Wi-Fi, Ethernet, or USB
+                    tethering. Internet access is optional.
+                </p>
+                <ol>
+                    <li>
+                        <strong>Show the code on the receiver</strong>
+                        <p>
+                            Open <b>Direct connection</b>, choose
+                            <b>Show my addresses and link</b>, and select the
+                            adapter you’re using. Select <b>Show QR code</b>.
+                        </p>
+                    </li>
+                    <li>
+                        <strong>Scan the code on the sender</strong>
+                        <p>
+                            Open <b>Direct connection</b> and select
+                            <b>Scan QR code</b>. Choose <b>Scan with camera</b>,
+                            or use <b>Choose QR image</b> if you have a
+                            screenshot of the code.
+                        </p>
+                    </li>
+                    <li>
+                        <strong>Connect and send</strong>
+                        <p>
+                            Select <b>Continue to send</b>, choose your files,
+                            and follow the <a href="#pair">usual pairing and
+                            approval steps</a>.
+                        </p>
+                    </li>
+                </ol>
+                <p>
+                    If the receiver restarted or changed networks, generate a
+                    fresh QR code using its current connection.
+                </p>
             </section>
             <section id="vpn">
                 <h2>VPN and manual IP</h2>
@@ -214,6 +257,29 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     different location before accepting the transfer.
                 </p>
             </section>
+            <section id="batch-results">
+                <h2>Batch results and retry</h2>
+                <p>
+                    After sending a batch in Airpeer 0.1.21 or later, check
+                    <b>Transfer results</b> on the sender. Each file is marked
+                    <b>Sent</b>, <b>Already present</b>, <b>Failed</b>, or
+                    <b>Unconfirmed</b>. <b>Already present</b> means the receiver
+                    verified an identical copy and skipped the upload.
+                </p>
+                <p>
+                    Keep the results open and select <b>Retry failed files</b>.
+                    Airpeer leaves out confirmed and already-present files.
+                    The receiver needs to approve the new offer.
+                </p>
+                <p>
+                    An <b>Unconfirmed</b> file may already be saved. Check with
+                    the receiver before choosing <b>Retry remaining files</b>.
+                    To remove any files the receiver already has, choose
+                    <b>Review remaining files</b> and use <b>Remove file</b>
+                    on each one you want to leave out. Then choose
+                    <b>Retry selected files</b>.
+                </p>
+            </section>
             <section id="windows-send-to">
                 <h2>Send from Windows File Explorer</h2>
                 <p>
@@ -314,6 +380,21 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     <b>History</b> and choose where to export it in Android’s
                     Files picker. These actions are also available in the receive
                     completion notification.
+                </p>
+            </section>
+            <section id="open-received-file">
+                <h2>Open a received file</h2>
+                <p>
+                    In Airpeer 0.1.21 and later, choose <b>Open file</b> from the
+                    receive completion notice. To open a file later, go to
+                    <b>History</b> and choose the open icon beside it. Expand a
+                    batch first to open one of its files.
+                </p>
+                <p>
+                    Airpeer opens supported photos, videos, audio files, and
+                    documents in an installed viewer. Use <b>Show in folder</b>
+                    on desktop to reveal the file, or <b>Save a copy</b> on
+                    Android to export it.
                 </p>
             </section>
             <section id="receive-sound">
