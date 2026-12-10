@@ -3,6 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Download, ExternalLink, FolderOpen } from 'lucide-react';
 import { Dialog } from './dialog';
+import { BatchResults, batchResults, delivered, type BatchFile, type FileOutcome } from './batch-results';
 
 export const isAndroid = /Android/i.test(navigator.userAgent);
 export const isWindows = /Windows/i.test(navigator.userAgent);
@@ -352,7 +353,7 @@ type Preview = {
     truncated: boolean;
 };
 
-type SendResult = 'sent' | 'canceled' | 'cancellation_unconfirmed' | { partial: { sent: number; total: number } };
+type SendResult = 'sent' | 'canceled' | 'cancellation_unconfirmed' | { batch: { files: FileOutcome[] } };
 type TrustStatus = { mode: 'code' | 'remembered' | 'changed'; name: string | null };
 
 export function SendTransfer({
@@ -371,6 +372,8 @@ export function SendTransfer({
     const [trust, setTrust] = useState<TrustStatus | null>(null);
     const [remember, setRemember] = useState(true);
     const [files, setFiles] = useState<Preview[]>([]);
+    const [results, setResults] = useState<BatchFile[]>([]);
+    const [showResults, setShowResults] = useState(false);
     const [selectedId, setSelectedId] = useState<string>();
     const [details, setDetails] = useState<Preview | null>(null);
     const selected = files.find(file => file.id === selectedId) ?? files[0];
@@ -440,7 +443,7 @@ export function SendTransfer({
 
     useEffect(() => {
         handleDrop.current = dropId => {
-            if (trust?.mode !== 'changed' && !attempt) void choose(dropId);
+            if (trust?.mode !== 'changed' && !attempt && !showResults) void choose(dropId);
         };
     });
 
@@ -516,8 +519,7 @@ export function SendTransfer({
         close();
     }
 
-    async function send(event: React.FormEvent) {
-        event.preventDefault();
+    async function send() {
         if (!files.length || staging.current || attempt || !ready) return;
         if (trust?.mode === 'code' && own) {
             reportError('Enter the receiving device’s code instead of your own.');
@@ -533,18 +535,30 @@ export function SendTransfer({
                 remember: trust?.mode === 'code' && remember,
             });
             if (result === 'sent') {
-                notify({ text: `Sent ${sendingLabel} to ${peerName}.` });
                 onSent();
-                close();
+                if (results.length) {
+                    setResults(batchResults(results, files.map(({ id, filename }) => ({ id, filename, outcome: 'sent' }))));
+                    setFiles([]);
+                    setShowResults(true);
+                } else {
+                    notify({ text: `Sent ${sendingLabel} to ${peerName}.` });
+                    close();
+                }
             } else if (typeof result === 'object') {
-                notify({ text: `The receiver confirmed ${result.partial.sent} of ${result.partial.total} files.`, error: true });
-                onSent();
-                close();
+                const outcomes = result.batch.files;
+                const current = files.map(({ id, filename }, index) => ({ id, filename, outcome: outcomes[index] }));
+                const remaining = files.filter((_, index) => !delivered(outcomes[index]));
+                setResults(batchResults(results, current));
+                setFiles(remaining);
+                setSelectedId(remaining[0]?.id);
+                setShowResults(true);
+                if (remaining.length < files.length) onSent();
             } else {
                 notify(result === 'canceled'
                     ? { text: 'Transfer canceled.' }
                     : { text: 'Stopped sending. The receiver could not confirm cancellation.', error: true });
-                dismiss();
+                if (!results.length) dismiss();
+                else setShowResults(true);
             }
         } catch (error) {
             reportError(error);
@@ -553,6 +567,9 @@ export function SendTransfer({
             setCanceling(false);
         }
     }
+
+    const unconfirmed = results.some(result =>
+        result.outcome === 'unconfirmed' && files.some(file => file.id === result.id));
 
     async function cancel() {
         if (!attempt || canceling) return;
@@ -567,7 +584,7 @@ export function SendTransfer({
 
     return (
         <Dialog titleId="send-title" onDismiss={dismiss} dismissDisabled={Boolean(attempt || choosing)}>
-            <h2 id="send-title">{attempt ? 'Sending to' : 'Send to'} {peerName}</h2>
+            <h2 id="send-title">{attempt ? `Sending to ${peerName}` : showResults ? 'Transfer results' : `Send to ${peerName}`}</h2>
             {attempt ? (
                 <>
                     <p className="sending-file"><strong>{sendingLabel}</strong></p>
@@ -587,8 +604,23 @@ export function SendTransfer({
                             onClick={() => void cancel()}>Cancel transfer</button>
                     </div>
                 </>
+            ) : showResults ? (
+                <>
+                    <BatchResults files={results} />
+                    {unconfirmed && <p>Check with the receiver before retrying unconfirmed files. They may already be saved.</p>}
+                    {files.length > 0 && <p>The receiver will need to approve the retry.</p>}
+                    {failure && <p className="transfer-error" role="alert">{failure}</p>}
+                    <div className="dialog-actions">
+                        {files.length > 0 && <button type="button" className="transfer-button subtle"
+                            onClick={() => { setShowResults(false); setFailure(''); }}>Review remaining files</button>}
+                        <button type="button" className={files.length ? 'transfer-button subtle' : 'transfer-button'}
+                            data-dialog-dismiss>{files.length ? 'Close' : 'Done'}</button>
+                        {files.length > 0 && <button type="button" className="transfer-button" disabled={!ready || own}
+                            onClick={() => void send()}>{unconfirmed ? 'Retry remaining files' : 'Retry failed files'}</button>}
+                    </div>
+                </>
             ) : (
-                <form className="send-form" onSubmit={send}>
+                <form className="send-form" onSubmit={event => { event.preventDefault(); void send(); }}>
                     {!trust && !failure && <p role="status">Checking saved pairing…</p>}
                     {trust?.mode === 'remembered' &&
                         <p className="paired-status"><span className="symbol" aria-hidden="true">check</span> Paired device. Ready to send.</p>}
@@ -657,7 +689,7 @@ export function SendTransfer({
                             <button type="button" className="transfer-button subtle" disabled={choosing}
                                 onClick={discard}>Clear files</button>
                             <button className="transfer-button" disabled={choosing || !ready || own} type="submit">
-                                {files.length > 1 ? `Send ${files.length} files` : 'Send file'}
+                                {results.length ? 'Retry selected files' : files.length > 1 ? `Send ${files.length} files` : 'Send file'}
                             </button>
                         </>}
                     </div>
