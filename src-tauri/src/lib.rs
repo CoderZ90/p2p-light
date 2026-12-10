@@ -5,6 +5,8 @@ mod discovery;
 mod explorer;
 mod identity;
 mod net;
+#[cfg(any(desktop, target_os = "android"))]
+mod received_file;
 mod transfer;
 #[cfg(desktop)]
 mod updates;
@@ -555,6 +557,8 @@ pub fn run() {
             file_preview,
             #[cfg(desktop)]
             open_saved_folder,
+            #[cfg(desktop)]
+            received_file::open_received_file,
             #[cfg(target_os = "android")]
             android::open_saved_folder,
             send_file,
