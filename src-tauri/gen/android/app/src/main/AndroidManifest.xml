@@ -48,6 +48,12 @@
             android:stopWithTask="true" />
 
         <provider
+          android:name=".ReceivedFileProvider"
+          android:authorities="${applicationId}.received"
+          android:exported="false"
+          android:grantUriPermissions="true" />
+
+        <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"
           android:exported="false"
