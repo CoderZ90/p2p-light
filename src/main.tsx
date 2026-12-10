@@ -23,7 +23,7 @@ import {
     ReceiveProgress,
     SendTransfer,
     TransferHistory,
-    FolderAction,
+    ReceivedFileActions,
     isAndroid,
     isWindows,
     type Notice,
@@ -587,7 +587,7 @@ function Toast({
         >
             <Symbol name={toast.error ? 'error' : 'check'} />
             <p role={toast.error ? 'alert' : 'status'}>{toast.text}</p>
-            {toast.history_id && <FolderAction historyId={toast.history_id} notify={notify} labeled />}
+            {toast.history_id && <ReceivedFileActions historyId={toast.history_id} notify={notify} labeled />}
             <button
                 type="button"
                 onClick={() => dismiss(toast.id)}

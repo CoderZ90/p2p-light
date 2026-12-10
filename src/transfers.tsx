@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Download, FolderOpen } from 'lucide-react';
+import { Download, ExternalLink, FolderOpen } from 'lucide-react';
 import { Dialog } from './dialog';
 
 export const isAndroid = /Android/i.test(navigator.userAgent);
@@ -713,19 +713,20 @@ function HistoryDirection({ direction }: { direction: Entry['direction'] }) {
     </span>;
 }
 
-export function FolderAction({ historyId, notify, filename, labeled = false }: {
+export function ReceivedFileActions({ historyId, notify, filename, labeled = false, hasFile = true }: {
     historyId: string;
     notify: Notify;
     filename?: string;
     labeled?: boolean;
+    hasFile?: boolean;
 }) {
     const [opening, setOpening] = useState(false);
     const label = isAndroid ? 'Save a copy' : 'Show in folder';
     const Icon = isAndroid ? Download : FolderOpen;
-    async function open() {
+    async function open(command: 'open_saved_folder' | 'open_received_file') {
         setOpening(true);
         try {
-            await invoke('open_saved_folder', { historyId });
+            await invoke(command, { historyId });
         } catch (error) {
             notify({ text: String(error), error: true });
         } finally {
@@ -733,11 +734,18 @@ export function FolderAction({ historyId, notify, filename, labeled = false }: {
         }
     }
     return (
-        <button className={labeled ? 'folder-action folder-action-labeled' : 'folder-action'} type="button"
-            title={label} aria-label={filename ? `${label} for ${filename}` : label}
-            disabled={opening} onClick={() => void open()}>
-            {labeled ? label : <Icon size={20} aria-hidden="true" />}
-        </button>
+        <div className={labeled ? 'received-actions folder-action-labeled' : 'received-actions'}>
+            {hasFile && <button className="folder-action" type="button"
+                title="Open file" aria-label={filename ? `Open ${filename}` : 'Open file'}
+                disabled={opening} onClick={() => void open('open_received_file')}>
+                {labeled ? 'Open file' : <ExternalLink size={20} aria-hidden="true" />}
+            </button>}
+            <button className="folder-action" type="button"
+                title={label} aria-label={filename ? `${label} for ${filename}` : label}
+                disabled={opening} onClick={() => void open('open_saved_folder')}>
+                {labeled ? label : <Icon size={20} aria-hidden="true" />}
+            </button>
+        </div>
     );
 }
 
@@ -857,7 +865,8 @@ export const TransferHistory = memo(function TransferHistory({
                                         <HistoryTime timestamp={entry.timestamp} />
                                         <span>{fileSize(entry.size)}</span>
                                     </div>
-                                    {entry.saved_directory && <FolderAction historyId={entry.id} notify={notify} filename={filename} />}
+                                    {entry.saved_directory && <ReceivedFileActions historyId={entry.id} notify={notify}
+                                        filename={filename} hasFile={isAndroid || Boolean(entry.saved_filename)} />}
                                 </li>
                             );
                         }
@@ -882,7 +891,8 @@ export const TransferHistory = memo(function TransferHistory({
                                             <li key={file.id}>
                                                 <strong>{file.saved_filename ?? file.filename}</strong>
                                                 <small>{file.already_present ? 'Already present' : fileSize(file.size)}</small>
-                                                {file.saved_directory && <FolderAction historyId={file.id} notify={notify} filename={file.saved_filename ?? file.filename} />}
+                                                {file.saved_directory && <ReceivedFileActions historyId={file.id} notify={notify}
+                                                    filename={file.saved_filename ?? file.filename} hasFile={isAndroid || Boolean(file.saved_filename)} />}
                                             </li>
                                         ))}
                                     </ul>
