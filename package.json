@@ -10,9 +10,11 @@
     },
     "dependencies": {
         "@tauri-apps/api": "^2",
+        "jsqr": "1.4.0",
+        "lucide-react": "^0.468.0",
+        "qrcode-generator": "2.0.4",
         "react": "^19",
-        "react-dom": "^19",
-        "lucide-react": "^0.468.0"
+        "react-dom": "^19"
     },
     "devDependencies": {
         "@tauri-apps/cli": "^2",
