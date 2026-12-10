@@ -1450,3 +1450,37 @@ code {
 @media (max-width: 480px) {
   .history-filters { grid-template-columns: minmax(0, 1fr); }
 }
+.connection-qr {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.connection-qr img {
+  display: block;
+  width: min(100%, 245px);
+  height: auto;
+  border-radius: 12px;
+  image-rendering: pixelated;
+}
+
+.qr-scan {
+  display: grid;
+  gap: 8px;
+  margin-block: 8px;
+}
+
+.qr-scan video {
+  width: 100%;
+  max-height: 240px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.qr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
