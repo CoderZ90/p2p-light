@@ -127,3 +127,23 @@ fn launch(path: &Path) -> Result<(), String> {
         .map(|_| ())
         .ok_or_else(|| "No app could open this file.".into())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_opens_supported_file_types() {
+        assert!(viewable_extension(Path::new("recording.MP4")));
+        assert!(viewable_extension(Path::new("report.pdf")));
+        for file in [
+            "report.pdf.exe",
+            "video.lnk",
+            "file.desktop",
+            "app.apk",
+            "no-extension",
+        ] {
+            assert!(!viewable_extension(Path::new(file)));
+        }
+    }
+}
