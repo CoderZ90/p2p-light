@@ -833,9 +833,8 @@ code {
   .history-entry:has(.folder-action) .history-meta {
     grid-column: 2;
   }
-  .history-entry .folder-action {
-    grid-column: 1;
-    grid-row: 2;
+  .history-entry .received-actions {
+    grid-column: 1 / -1;
   }
   .history-meta {
     grid-column: 2;
@@ -1243,10 +1242,17 @@ code {
 .toast .folder-action:hover {
   filter: brightness(1.13);
 }
+.received-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .toast .folder-action-labeled {
   grid-column: 2;
   grid-row: 2;
   justify-self: start;
+}
+.toast .folder-action-labeled .folder-action {
   width: auto;
   padding-inline: 12px;
   border-radius: 100px;
