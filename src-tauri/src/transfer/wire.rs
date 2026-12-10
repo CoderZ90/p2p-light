@@ -66,6 +66,7 @@ pub(super) enum Acceptance {
 }
 
 const DUPLICATE_CHECKS: &str = "airpeer-duplicate-checks";
+const BATCH_SETTLED: &str = "airpeer-batch-settled";
 
 fn duplicate_indexes(value: Option<&reqwest::header::HeaderValue>, count: usize) -> [bool; batch::MAX_FILES] {
     let mut checks = [false; batch::MAX_FILES];
@@ -345,20 +346,20 @@ async fn upload_index(
 async fn batch_receipt(
     State(service): State<Transfers>,
     Path(ticket): Path<Uuid>,
-) -> Result<Json<Vec<bool>>, StatusCode> {
+) -> Result<([(&'static str, &'static str); 1], Json<Vec<bool>>), StatusCode> {
     let mut state = service.0.lock().unwrap();
     if let Some(batch) = state.active_batch(ticket) {
-        return Ok(Json(
+        return Ok(([(BATCH_SETTLED, "no")], Json(
             batch
                 .slots
                 .iter()
                 .map(|slot| slot.state == FileState::Saved)
                 .collect(),
-        ));
+        )));
     }
     state
         .receipt(|receipt| receipt.ticket == Some(ticket))
-        .map(|receipt| Json(receipt.saved.clone()))
+        .map(|receipt| ([(BATCH_SETTLED, "yes")], Json(receipt.saved.clone())))
         .ok_or(StatusCode::NOT_FOUND)
 }
 
@@ -1115,7 +1116,8 @@ mod tests {
             receiver.saved_directory(history_id).unwrap(),
             destination.path()
         );
-        let Json(receipt) = batch_receipt(State(receiver), Path(ticket)).await.unwrap();
+        let (headers, Json(receipt)) = batch_receipt(State(receiver), Path(ticket)).await.unwrap();
+        assert_eq!(headers, [(BATCH_SETTLED, "yes")]);
         assert_eq!(receipt, [false, false, false, true]);
     }
 
