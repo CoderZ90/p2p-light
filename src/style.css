@@ -1259,6 +1259,36 @@ code {
   background: var(--well);
 }
 
+.batch-results {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(280px, 40vh);
+  overflow: auto;
+}
+
+.batch-results li {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--well);
+  overflow-wrap: anywhere;
+}
+
+.batch-outcome {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.batch-outcome.failed { color: var(--error); }
+.batch-outcome.sent { color: var(--primary); }
+
 .mobile-picker {
   display: flex;
   align-items: center;
