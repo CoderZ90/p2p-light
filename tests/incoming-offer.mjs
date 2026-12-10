@@ -20,6 +20,10 @@ let sharedFiles = windows ? 1 : 0;
 let explorerListener;
 let stagedExplorer;
 let sendCalls = 0;
+let batchDrafts;
+let openedHistory;
+let checkedLink;
+const sampleConnection = 'airpeer://192.168.1.42:55123/12345678-abcd-4abc-8abc-123456789012/1234567890abcdef1234567890abcdef';
 const callbacks = new Map();
 let tabCapture;
 const startTransition = document.startViewTransition?.bind(document);
@@ -83,13 +87,35 @@ window.__TAURI_INTERNALS__ = {
         if (command === 'plugin:event|listen' && args.event === 'airpeer-explorer-files') explorerListener = args.handler;
         if (command === 'shared_file_count') return sharedFiles;
         if (command === 'clear_explorer_files') sharedFiles = 0;
+        if (command === 'connection_links') {
+            return [{ address: '192.168.1.42', adapter: 'Wi-Fi', link: sampleConnection }];
+        }
+        if (command === 'open_connection_link') {
+            checkedLink = args.link;
+            return { id: 'vpn-peer', name: 'VPN laptop', transfer_batch: true };
+        }
+        if (command === 'open_received_file') openedHistory = args.historyId;
         if (command === 'trust_status') return { mode: 'remembered', name: 'VPN laptop' };
         if (command === 'stage_explorer_files') {
             stagedExplorer = args;
             sharedFiles = 0;
             return [{ id: 'explorer-file', filename: 'résumé.txt', size: 5, image: null, text: null, truncated: false }];
         }
-        if (command === 'send_file') sendCalls++;
+        if (command === 'choose_file') {
+            batchDrafts = ['sent', 'skipped', 'failed'].map(id => ({
+                id, filename: id + '.txt', size: 5, image: null, text: null, truncated: false,
+            }));
+            return batchDrafts;
+        }
+        if (command === 'send_file') {
+            sendCalls++;
+            if (sendCalls === 1) {
+                if (args.draftId !== 'sent') throw new Error('Initial draft was lost');
+                return { batch: { files: ['sent', 'skipped', 'failed'] } };
+            }
+            if (args.draftId !== 'failed') throw new Error('Retry would resend a confirmed file');
+            return 'sent';
+        }
         if (command === 'set_background_receiving') {
             if (args.enabled && !notificationPermission) throw Error('Allow Airpeer notifications in Android settings.');
             backgroundReceiving = args.enabled;
@@ -184,6 +210,35 @@ window.addEventListener('load', async () => {
             await waitFor(() => !document.querySelector('dialog[aria-labelledby="send-title"]'));
         }
 
+        button('Direct connection').click();
+        (await waitFor(() => button('Show my addresses and link'))).click();
+        (await waitFor(() => button('Show QR code'))).click();
+        const qr = await waitFor(() => document.querySelector('.connection-qr img'));
+        (await waitFor(() => button('Scan QR code'))).click();
+        const picker = await waitFor(() => document.querySelector('.qr-scan input[type=file]'));
+        const image = await fetch(qr.src).then(response => response.blob());
+        const qrFiles = new DataTransfer();
+        qrFiles.items.add(new File([image], 'airpeer.gif', { type: 'image/gif' }));
+        picker.files = qrFiles.files;
+        picker.dispatchEvent(new Event('change', { bubbles: true }));
+        await waitFor(() => document.querySelector('#vpn-title')?.parentElement.textContent.includes('QR code read'));
+        if (checkedLink !== undefined) throw new Error('Scanning a QR code connected without user confirmation');
+        button('Continue to send').click();
+        await waitFor(() => document.querySelector('dialog[aria-labelledby="send-title"]'));
+        if (checkedLink !== sampleConnection) throw new Error('QR connect did not preserve the pinned link');
+        (await waitFor(() => {
+            const choose = button('Choose files');
+            return choose && !choose.disabled && choose;
+        })).click();
+        (await waitFor(() => button('Send 3 files'))).click();
+        const retry = await waitFor(() => button('Retry failed files'));
+        const results = document.querySelector('.batch-results');
+        if (results.children.length !== 3 || !results.textContent.includes('Already present') ||
+            !results.textContent.includes('Failed')) throw new Error('The batch result lost file outcomes');
+        retry.click();
+        (await waitFor(() => button('Done'))).click();
+        await waitFor(() => !document.querySelector('dialog[aria-labelledby="send-title"]'));
+
         button('History').click();
         const search = await waitFor(() => document.querySelector('.history-filters input'));
         if (tabCapture && await tabCapture !== 'none') throw new Error('Tab navigation still captures the whole window');
@@ -193,6 +248,8 @@ window.addEventListener('load', async () => {
         direction.value = 'received';
         direction.dispatchEvent(new Event('change', { bubbles: true }));
         await waitFor(() => document.querySelector('button[aria-label="' + fileAction + ' for test (1).txt"]'));
+        document.querySelector('button[aria-label="Open test (1).txt"]').click();
+        await waitFor(() => openedHistory === 'received');
         button('Devices').click();
         await waitFor(() => !document.querySelector('.history:not([hidden])'));
         button('History').click();
@@ -281,7 +338,7 @@ try {
                 }, { once: true });
             });
             if (result !== 'pass') throw new Error(profile + ': ' + (result ?? 'Browser did not report a result.'));
-            console.log(profile + ' passed incoming offers, cached History, and theme switching.');
+            console.log(profile + ' passed incoming offers, QR connect, batch retry, received-file actions, and theme switching.');
         } finally {
             socket?.close();
             child.kill();
