@@ -7,6 +7,8 @@ mod history;
 mod pair;
 mod progress;
 mod resume;
+mod send_result;
+pub use send_result::{FileOutcome, SendResult};
 pub(crate) mod tls;
 mod trust;
 mod wire;
@@ -164,15 +166,6 @@ impl Drop for SendJob {
     fn drop(&mut self) {
         self.service.0.lock().unwrap().sending = None;
     }
-}
-
-#[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SendResult {
-    Sent,
-    Canceled,
-    CancellationUnconfirmed,
-    Partial { sent: usize, total: usize },
 }
 
 #[derive(Clone, Serialize)]

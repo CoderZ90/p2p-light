@@ -341,8 +341,13 @@ async fn send_file(
         &job,
     )
     .await?;
-    if matches!(result, SendResult::Sent | SendResult::Partial { .. }) {
-        queue.clear();
+    match &result {
+        SendResult::Sent => queue.clear(),
+        SendResult::Batch { files } => {
+            let mut outcomes = files.iter();
+            queue.retain(|_| !outcomes.next().expect("one outcome per draft").delivered());
+        }
+        _ => {}
     }
     Ok(result)
 }

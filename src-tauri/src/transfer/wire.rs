@@ -1,6 +1,7 @@
 use super::{
     batch::{self, FileSpec, FileState, PARALLEL_FILES},
-    batch_label, destination, history, pair, tls, trust, Draft, Incoming, Notice, Offer, SendJob, SendResult,
+    batch_label, destination, history, pair, send_result::merge_receipt, tls, trust, Draft,
+    FileOutcome, Incoming, Notice, Offer, SendJob, SendResult,
     Transfers,
 };
 use crate::discovery::{protocol::Device, TransferPeer};
@@ -572,6 +573,25 @@ async fn send_part(
     }
 }
 
+async fn reconcile_batch(
+    client: &reqwest::Client,
+    base: &str,
+    ticket: Uuid,
+    files: &std::sync::Mutex<Vec<FileOutcome>>,
+    stopped: bool,
+) {
+    if let Ok(response) = client.get(format!("{base}/upload/{ticket}"))
+        .timeout(Duration::from_secs(2)).send().await
+    {
+        if response.status().is_success() {
+            let settled = stopped || response.headers().get(BATCH_SETTLED).is_some_and(|value| value == "yes");
+            if let Ok(receipt) = small_json::<Vec<bool>>(response).await {
+                merge_receipt(&mut files.lock().unwrap(), &receipt, settled);
+            }
+        }
+    }
+}
+
 pub async fn send(
     peer: &TransferPeer,
     code: Option<&str>,
@@ -626,7 +646,7 @@ pub async fn send(
     };
     let challenge = pairing.challenge;
     let remember_sender = (remember && saved.is_none()).then_some(sender.id);
-    let sent = std::sync::Mutex::new(vec![false; files.len()]);
+    let sent = std::sync::Mutex::new(vec![FileOutcome::Unconfirmed; files.len()]);
     let accepted_ticket = std::sync::OnceLock::new();
     let transfer = async {
         let response = client
@@ -700,6 +720,7 @@ pub async fn send(
         let client = &client;
         let paired = saved.is_some();
         let base = base.as_str();
+        let sent = &sent;
         let mut transfers = futures_util::stream::iter((0..files.len()).map(|index| {
             let upload = if multiple {
                 format!("{base}/upload/{ticket}/{index}")
@@ -718,6 +739,7 @@ pub async fn send(
                         Ok(false) => {}
                         Ok(true) => {
                             job.status.meter.lock().unwrap().skip_bytes(files[index].preview.size);
+                            sent.lock().unwrap()[index] = FileOutcome::Skipped;
                             return (index, Ok(true));
                         }
                         Err(error) => return (index, Err(error)),
@@ -744,28 +766,28 @@ pub async fn send(
         let mut canceled = false;
         while let Some((index, result)) = transfers.next().await {
             match result {
-                Ok(true) => sent.lock().unwrap()[index] = true,
+                Ok(true) => {
+                    let mut outcomes = sent.lock().unwrap();
+                    if outcomes[index] != FileOutcome::Skipped {
+                        outcomes[index] = FileOutcome::Sent;
+                    }
+                }
                 Ok(false) => canceled = true,
                 Err(error) => {
                     first_error.get_or_insert(error);
                 }
             }
         }
-        if first_error.is_some() && multiple && !canceled {
-            let _ = client
-                .delete(format!("{base}/offer/{challenge}"))
-                .timeout(Duration::from_secs(2))
-                .send()
-                .await;
-        }
-        let completed = sent.lock().unwrap().iter().filter(|saved| **saved).count();
-        if completed == files.len() {
+        if multiple {
+            if first_error.is_some() || canceled {
+                let stopped = canceled || client.delete(format!("{base}/offer/{challenge}"))
+                    .timeout(Duration::from_secs(2)).send().await
+                    .is_ok_and(|response| response.status() == StatusCode::NO_CONTENT);
+                reconcile_batch(client, base, ticket, sent, stopped).await;
+            }
+            Ok(SendResult::Batch { files: sent.lock().unwrap().clone() })
+        } else if sent.lock().unwrap()[0].delivered() {
             Ok(SendResult::Sent)
-        } else if completed > 0 {
-            Ok(SendResult::Partial {
-                sent: completed,
-                total: files.len(),
-            })
         } else if canceled {
             Ok(SendResult::Canceled)
         } else {
@@ -782,24 +804,18 @@ pub async fn send(
             Ok(match outcome {
                 Ok(StatusCode::NO_CONTENT) => {
                     if let Some(ticket) = accepted_ticket.get().filter(|_| multiple) {
-                        if let Ok(response) = client.get(format!("{base}/upload/{ticket}"))
-                            .timeout(Duration::from_secs(2)).send().await {
-                            if let Ok(receipt) = small_json::<Vec<bool>>(response).await {
-                                if receipt.len() == files.len() {
-                                    for (saved, confirmed) in sent.lock().unwrap().iter_mut().zip(receipt) {
-                                        *saved |= confirmed;
-                                    }
-                                }
-                            }
-                        }
+                        reconcile_batch(&client, &base, *ticket, &sent, true).await;
+                        SendResult::Batch { files: sent.lock().unwrap().clone() }
+                    } else {
+                        SendResult::Canceled
                     }
-                    let completed = sent.lock().unwrap().iter().filter(|saved| **saved).count();
-                    if completed == 0 { SendResult::Canceled }
-                    else { SendResult::Partial { sent: completed, total: files.len() } }
                 },
                 Ok(StatusCode::CONFLICT) => {
-                    sent.lock().unwrap().fill(true);
-                    SendResult::Sent
+                    let mut outcomes = sent.lock().unwrap();
+                    for outcome in outcomes.iter_mut().filter(|outcome| !outcome.delivered()) {
+                        *outcome = FileOutcome::Sent;
+                    }
+                    if multiple { SendResult::Batch { files: outcomes.clone() } } else { SendResult::Sent }
                 }
                 _ => SendResult::CancellationUnconfirmed,
             })
@@ -813,16 +829,18 @@ pub async fn send(
         .unwrap()
         .iter()
         .zip(files)
-        .filter(|(saved, _)| **saved)
-        .map(|(_, draft)| {
-            history::Entry::new(
+        .filter(|(saved, _)| saved.delivered())
+        .map(|(outcome, draft)| {
+            let mut entry = history::Entry::new(
                 draft.preview.filename.clone(),
                 draft.preview.size,
                 sender.name.clone(),
                 name.to_owned(),
                 history::Direction::Sent,
             )
-            .with_transfer(job.status.id)
+            .with_transfer(job.status.id);
+            entry.already_present = *outcome == FileOutcome::Skipped;
+            entry
         })
         .collect();
     job.service.0.lock().unwrap().history.record_all(records);
@@ -1160,7 +1178,7 @@ mod tests {
             send(&peer, Some(&code), false, &local, &drafts, &job),
             approve
         );
-        assert_eq!(result.unwrap(), SendResult::Sent);
+        assert_eq!(result.unwrap(), SendResult::Batch { files: vec![FileOutcome::Sent; names.len()] });
         for name in names {
             assert_eq!(
                 tokio::fs::read(destination.path().join(name))
