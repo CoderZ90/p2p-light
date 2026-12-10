@@ -198,6 +198,23 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
     }
 
     @Command
+    fun openReceived(invoke: Invoke) {
+        val file = File(invoke.getArgs().getString("path"))
+        activity.runOnUiThread {
+            try {
+                val uri = ReceivedFileProvider.uri(activity, file)
+                activity.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, ReceivedFileProvider.mime(file))
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                })
+                invoke.resolve()
+            } catch (error: Exception) {
+                invoke.reject("No app could open this received file.")
+            }
+        }
+    }
+
+    @Command
     fun export(invoke: Invoke) {
         val source = File(invoke.getArgs().getString("path"))
         val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {

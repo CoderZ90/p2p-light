@@ -561,6 +561,8 @@ pub fn run() {
             received_file::open_received_file,
             #[cfg(target_os = "android")]
             android::open_saved_folder,
+            #[cfg(target_os = "android")]
+            android::open_received_file,
             send_file,
             cancel_send,
             cancel_receive,

@@ -212,6 +212,23 @@ fn received_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
+pub async fn open_received_file(
+    app: AppHandle,
+    state: tauri::State<'_, Transfers>,
+    history_id: Uuid,
+) -> Result<(), String> {
+    let path = crate::received_file::viewable_file(&state, history_id).await?;
+    if !path.starts_with(received_dir(&app)?) {
+        return Err("The received file is no longer available.".into());
+    }
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin_async::<serde_json::Value>("openReceived", json!({ "path": path }))
+        .await
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub async fn open_saved_folder(
     app: AppHandle,
     state: tauri::State<'_, Transfers>,
