@@ -1205,6 +1205,61 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires loopback TCP"]
+    async fn confirms_failed_file_then_sends_it_alone_on_retry() {
+        let receiver = Transfers::default();
+        let sender = Transfers::default();
+        let (port, fingerprint) = receiver.listen("Receiver".into()).await.unwrap();
+        let peer = TransferPeer {
+            id: Uuid::new_v4(),
+            name: "Receiver".into(),
+            address: ([127, 0, 0, 1], port).into(),
+            fingerprint,
+            supports_batch: true,
+        };
+        let code = receiver.share_code().unwrap();
+        let local = test_device();
+        let source = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
+        let mut drafts = Vec::new();
+        for name in ["delivered.txt", "retry.txt"] {
+            let path = source.path().join(name);
+            std::fs::write(&path, name).unwrap();
+            drafts.push(Draft::prepare(path, peer.id).await.unwrap());
+        }
+        let retry_path = destination.path().join("retry.txt");
+        let approve = async {
+            let offer = wait_for_offer(&receiver).await;
+            receiver.decide(offer.id, Some(destination.path().to_owned()), false).unwrap();
+            // Simulate another process creating the file after consent.
+            std::fs::write(&retry_path, b"existing").unwrap();
+        };
+        let job = sender.begin_send(Uuid::new_v4(), &drafts, peer.name.clone());
+        let (result, ()) = tokio::join!(send(&peer, Some(&code), false, &local, &drafts, &job), approve);
+        assert_eq!(result.unwrap(), SendResult::Batch { files: vec![FileOutcome::Sent, FileOutcome::Failed] });
+        assert_eq!(std::fs::read(&retry_path).unwrap(), b"existing");
+        drop(job);
+
+        tokio::time::sleep(Duration::from_millis(1050)).await;
+        std::fs::remove_file(&retry_path).unwrap();
+        let remaining = &drafts[1..];
+        let retry_job = sender.begin_send(Uuid::new_v4(), remaining, peer.name.clone());
+        let approve_retry = async {
+            let offer = wait_for_offer(&receiver).await;
+            assert_eq!(offer.files.len(), 1);
+            assert_eq!(offer.files[0].filename, "retry.txt");
+            receiver.decide(offer.id, Some(retry_path.clone()), false).unwrap();
+        };
+        let (result, ()) = tokio::join!(
+            send(&peer, Some(&code), false, &local, remaining, &retry_job),
+            approve_retry
+        );
+        assert_eq!(result.unwrap(), SendResult::Sent);
+        assert_eq!(std::fs::read(&retry_path).unwrap(), b"retry.txt");
+        assert_eq!(sender.history().entries.len(), 2);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires loopback TCP"]
     async fn tls_code_consent_and_streaming() {
         use std::net::SocketAddr;
         let service = Transfers::default();
