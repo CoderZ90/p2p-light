@@ -214,8 +214,13 @@ fn remove_draft_file(
     outgoing: tauri::State<'_, Outgoing>,
     draft_id: Uuid,
 ) -> Result<Vec<Preview>, String> {
-    let mut queue = outgoing.0.try_lock().map_err(|_| "A transfer is in progress.")?;
-    let index = queue.iter().position(|draft| draft.preview.id == draft_id)
+    let mut queue = outgoing
+        .0
+        .try_lock()
+        .map_err(|_| "A transfer is in progress.")?;
+    let index = queue
+        .iter()
+        .position(|draft| draft.preview.id == draft_id)
         .ok_or("That file is no longer in the send queue.")?;
     queue.remove(index);
     Ok(queue.iter().map(|draft| draft.preview.clone()).collect())
@@ -267,7 +272,10 @@ async fn open_saved_folder(
                 let mut argument = std::ffi::OsString::from("/select,\"");
                 argument.push(file);
                 argument.push("\"");
-                std::process::Command::new(&opener).raw_arg(argument).spawn().is_ok()
+                std::process::Command::new(&opener)
+                    .raw_arg(argument)
+                    .spawn()
+                    .is_ok()
             };
             #[cfg(target_os = "macos")]
             let revealed = std::process::Command::new(opener)
@@ -279,8 +287,11 @@ async fn open_saved_folder(
             let revealed = tauri::Url::from_file_path(file).is_ok_and(|url| {
                 std::process::Command::new("dbus-send")
                     .args([
-                        "--session", "--print-reply", "--reply-timeout=1500",
-                        "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1",
+                        "--session",
+                        "--print-reply",
+                        "--reply-timeout=1500",
+                        "--dest=org.freedesktop.FileManager1",
+                        "/org/freedesktop/FileManager1",
                         "org.freedesktop.FileManager1.ShowItems",
                     ])
                     .arg(format!("array:string:{}", url.as_str().replace(',', "%2C")))
@@ -381,7 +392,10 @@ async fn decide_transfer(
         .pending(offer_id)
         .ok_or("This transfer request has already expired.")?;
     let mut dialog = rfd::AsyncFileDialog::new().set_parent(&window);
-    if let Some(folder) = state.last_saved_directory().filter(|path| path.is_absolute() && path.is_dir()) {
+    if let Some(folder) = state
+        .last_saved_directory()
+        .filter(|path| path.is_absolute() && path.is_dir())
+    {
         dialog = dialog.set_directory(folder);
     }
     let keep_both = keep_both.unwrap_or(false);
@@ -421,7 +435,11 @@ fn local_device(dir: &std::path::Path) -> Result<Device, String> {
         .ok()
         .filter(|name| valid_name(name))
         .unwrap_or_else(|| {
-            let platform = if cfg!(target_os = "android") { "Android" } else { "Device" };
+            let platform = if cfg!(target_os = "android") {
+                "Android"
+            } else {
+                "Device"
+            };
             format!("{platform}-{}", &id.to_string()[..8])
         });
     Ok(Device {
@@ -438,9 +456,9 @@ fn local_device(dir: &std::path::Path) -> Result<Device, String> {
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(windows)]
-    let builder = builder
-        .manage(explorer::ExplorerFiles::default())
-        .plugin(tauri_plugin_single_instance::init(|app, args, _| explorer::activate(app, args)));
+    let builder = builder.manage(explorer::ExplorerFiles::default()).plugin(
+        tauri_plugin_single_instance::init(|app, args, _| explorer::activate(app, args)),
+    );
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::init());
     #[cfg(desktop)]
