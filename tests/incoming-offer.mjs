@@ -158,14 +158,23 @@ window.addEventListener('load', async () => {
             files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false,
         };
         const choices = await waitFor(() => document.querySelector('.duplicate-policy'));
-        const radios = [...choices.querySelectorAll('input')];
+        const radios = [...choices.querySelectorAll('input[type=radio]')];
         if (radios.length !== (android ? 2 : 3)) throw new Error('Duplicate policies are missing');
         const [keep, skip] = radios.slice(-2);
         keep.click();
         if (!keep.checked) throw new Error('Keep both is unavailable');
         skip.click();
+        choices.querySelector('input[type=checkbox]').click();
         (await waitFor(() => button(android ? 'Accept' : 'Accept and choose folder'))).click();
         if (accepted?.offerId !== 'keep-both' || accepted.skipIdentical !== true || accepted.keepBoth) throw new Error('The incoming choice did not reach the save command');
+        await waitFor(() => !document.querySelector('#incoming-title'));
+        offer = { id: 'remembered-duplicate', sender: 'Another device', filename: 'test.txt', size: 1,
+            files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false };
+        const remembered = await waitFor(() => document.querySelector('.duplicate-policy'));
+        if (remembered.querySelector('input[type=radio]:checked') !== [...remembered.querySelectorAll('input[type=radio]')].at(-1) ||
+            !remembered.querySelector('input[type=checkbox]').checked) throw new Error('Duplicate handling was not preselected');
+        (await waitFor(() => button('Decline'))).click();
+        await waitFor(() => !document.querySelector('#incoming-title'));
         const vpnPeer = await waitFor(() => document.querySelector('button[aria-label="Send to VPN laptop"]'));
         if (!vpnPeer.closest('li').querySelector('.platform').textContent.includes('VPN') ||
             !button('Direct connection')) throw new Error('VPN peers or the manual fallback are missing');
