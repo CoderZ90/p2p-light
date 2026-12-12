@@ -495,7 +495,7 @@ function App() {
                                                 className="transfer-button subtle"
                                                 type="button"
                                                 disabled={selected !== null}
-                                                aria-label={`Send to ${peer.name}`}
+                                                aria-label={`Send to ${peer.nickname || peer.name}`}
                                                 onClick={() =>
                                                     setSelected(peer)
                                                 }
