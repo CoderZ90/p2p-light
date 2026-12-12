@@ -269,8 +269,15 @@ export function IncomingOffer({
                     skipIdentical: accept && duplicates === 'skip',
                     ...(!isAndroid && { keepBoth: accept && duplicates === 'keep' }),
                 })
-            )
+            ) {
+                if (accept) {
+                    try {
+                        if (rememberDuplicates) localStorage.setItem(duplicatePreferenceKey, duplicates);
+                        else localStorage.removeItem(duplicatePreferenceKey);
+                    } catch { /* The transfer is already approved. */ }
+                }
                 setHandled(true);
+            }
         } catch (error) {
             const text = String(error);
             setFailure(text);
