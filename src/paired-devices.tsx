@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Dialog } from './dialog';
 
-type Pairing = { id: string; name: string; send: boolean; receive: boolean };
+type Pairing = { id: string; name: string; send: boolean; receive: boolean; fingerprint?: string };
+type Preference = { nickname?: string; favorite?: boolean; fingerprint?: string };
+type Preferences = Record<string, Preference>;
+const preferenceKey = 'airpeer-paired-device-preferences';
 
 export function PairedDevices() {
     const [open, setOpen] = useState(false);
