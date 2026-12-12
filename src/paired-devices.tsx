@@ -71,15 +71,19 @@ function Pairings({ close, preferences, change }: ReturnType<typeof usePairedPre
     return (
         <Dialog titleId="pairings-title" onDismiss={close}>
             <h2 id="pairings-title">Paired devices</h2>
-            <p>Forget a device to require a new code for its future transfers.</p>
+            <p>Nicknames and favorites are saved on this device.</p>
             {devices?.length === 0 && <p>No paired devices yet.</p>}
             {!devices && !error && <p role="status">Loading pairings…</p>}
             {devices && devices.length > 0 && <ul className="pairings-list">
                 {devices.map(device => {
                     const name = device.name || `Device ${device.id.slice(0, 8)}`;
+                    const saved = preferences[device.id];
+                    const preference = saved?.fingerprint === device.fingerprint || !saved?.fingerprint ? saved : undefined;
+                    const label = preference?.nickname || name;
                     return (
                         <li key={device.id}>
-                            <div><strong>{name}</strong>
+                            <div><strong>{label}</strong>
+                                {label !== name && <p>{name}</p>}
                                 <p>{device.send && device.receive ? 'Sending and receiving' : device.send ? 'Sending' : 'Receiving'}</p>
                             </div>
                             <button type="button" className="transfer-button subtle" disabled={forgetting !== null}
