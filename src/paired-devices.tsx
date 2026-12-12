@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Star } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { Dialog } from './dialog';
 
@@ -45,6 +46,8 @@ function Pairings({ close, preferences, change }: ReturnType<typeof usePairedPre
     const [devices, setDevices] = useState<Pairing[] | null>(null);
     const [forgetting, setForgetting] = useState<string | null>(null);
     const [error, setError] = useState('');
+    const [editing, setEditing] = useState<string>();
+    const [nickname, setNickname] = useState('');
     useEffect(() => {
         let active = true;
         invoke<Pairing[]>('paired_devices').then(
@@ -86,8 +89,29 @@ function Pairings({ close, preferences, change }: ReturnType<typeof usePairedPre
                                 {label !== name && <p>{name}</p>}
                                 <p>{device.send && device.receive ? 'Sending and receiving' : device.send ? 'Sending' : 'Receiving'}</p>
                             </div>
-                            <button type="button" className="transfer-button subtle" disabled={forgetting !== null}
-                                aria-label={`Forget ${name}`} onClick={() => void forget(device.id)}>Forget</button>
+                            <div className="paired-actions">
+                                {device.fingerprint && <button type="button" className="transfer-button subtle"
+                                    aria-label={`Favorite ${label}`} aria-pressed={Boolean(preference?.favorite)}
+                                    onClick={() => change(device.id, { ...preference, favorite: !preference?.favorite, fingerprint: device.fingerprint })}>
+                                    <Star size={18} fill={preference?.favorite ? 'currentColor' : 'none'} aria-hidden="true" />
+                                </button>}
+                                <button type="button" className="transfer-button subtle" aria-expanded={editing === device.id}
+                                    onClick={() => {
+                                        setEditing(editing === device.id ? undefined : device.id);
+                                        setNickname(preference?.nickname ?? '');
+                                    }}>Nickname</button>
+                                <button type="button" className="transfer-button subtle" disabled={forgetting !== null}
+                                    aria-label={`Forget ${label}`} onClick={() => void forget(device.id)}>Forget</button>
+                            </div>
+                            {editing === device.id && <form className="paired-nickname vpn-fields" onSubmit={event => {
+                                event.preventDefault();
+                                change(device.id, { ...preference, nickname: nickname.trim(), fingerprint: device.fingerprint });
+                                setEditing(undefined);
+                            }}>
+                                <label>Nickname for {name}<input value={nickname} maxLength={48}
+                                    placeholder={name} onChange={event => setNickname(event.currentTarget.value)} /></label>
+                                <button type="submit" className="transfer-button">Save nickname</button>
+                            </form>}
                         </li>
                     );
                 })}
