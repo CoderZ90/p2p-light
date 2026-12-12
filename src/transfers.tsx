@@ -318,6 +318,11 @@ export function IncomingOffer({
                             onChange={() => setDuplicates('skip')} />
                         <span>Skip identical files<small>{isAndroid ? 'Check previously received files in Airpeer. ' : ''}Keep both when contents differ or the sender uses an older Airpeer version.</small></span>
                     </label>
+                    <label className="pairing-choice">
+                        <input type="checkbox" checked={rememberDuplicates}
+                            onChange={event => setRememberDuplicates(event.currentTarget.checked)} />
+                        <span>Remember duplicate handling</span>
+                    </label>
             </fieldset>
             {offer.can_remember && (
                 <label className="pairing-choice">
