@@ -2,6 +2,7 @@ import {
     useCallback,
     useEffect,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
 } from 'react';
@@ -295,7 +296,11 @@ function App() {
 
     const pairedPreferences = usePairedPreferences();
     const active = Boolean(data?.active && !problem);
-    const peers = data?.peers ?? [];
+    const peers = useMemo(() => (data?.peers ?? []).map(peer => {
+        const preference = pairedPreferences.preferences[peer.id];
+        const paired = preference?.fingerprint && preference.fingerprint === peer.transfer_fingerprint;
+        return { ...peer, nickname: paired ? preference.nickname : undefined, favorite: Boolean(paired && preference.favorite) };
+    }).sort((first, second) => Number(second.favorite) - Number(first.favorite)), [data?.peers, pairedPreferences.preferences]);
     const status = problem ? 'Unavailable' : active ? 'Listening' : 'Starting';
     const local = data?.local;
     return (
