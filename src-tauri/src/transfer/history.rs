@@ -142,6 +142,11 @@ impl History {
     #[cfg(any(desktop, target_os = "android", test))]
     pub fn saved_file(&self, id: Uuid) -> Option<PathBuf> {
         let entry = self.entries.iter().find(|entry| entry.id == id)?;
+        Self::saved_path(entry)
+    }
+
+    #[cfg(any(desktop, target_os = "android", test))]
+    fn saved_path(entry: &Entry) -> Option<PathBuf> {
         // Android always stored legacy receives under the offered filename.
         let name = entry.saved_filename.as_deref().or_else(|| {
             (cfg!(target_os = "android") && super::wire::valid_filename(&entry.filename))
