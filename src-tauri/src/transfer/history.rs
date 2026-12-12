@@ -162,6 +162,16 @@ impl History {
         Some(directory.join(name))
     }
 
+    #[cfg(any(target_os = "android", test))]
+    pub fn received_batch(&self, id: Uuid) -> Vec<Option<PathBuf>> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.batch_id == Some(id) && matches!(entry.direction, Direction::Received))
+            .take(super::MAX_FILES)
+            .map(Self::saved_path)
+            .collect()
+    }
+
     #[cfg(any(desktop, test))]
     pub fn saved_directory(&self, id: Uuid) -> Option<PathBuf> {
         self.entries
