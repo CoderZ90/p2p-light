@@ -23,11 +23,14 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
             <a href="#vpn">VPN and manual IP</a>
             <a href="#wired">Wired transfers without internet</a>
             <a href="#pair">Your first transfer</a>
+            <a href="#favorite-devices">Favorites and nicknames</a>
+            <a href="#duplicate-preference">Remember duplicate handling</a>
             <a href="#batch-results">Batch results and retry</a>
             <a href="#windows-send-to">Send from Windows File Explorer</a>
             <a href="#background-receiving">Android background receiving</a>
             <a href="#history">Searching transfer history</a>
             <a href="#open-received-file">Open a received file</a>
+            <a href="#android-batch-export">Save a received batch on Android</a>
             <a href="#receive-sound">Receive sound</a>
             <a href="#performance">Performance and motion</a>
             <a href="#help">Troubleshooting</a>
@@ -257,6 +260,34 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     different location before accepting the transfer.
                 </p>
             </section>
+            <section id="favorite-devices">
+                <h2>Favorites and nicknames</h2>
+                <p>
+                    Open <b>Paired devices</b> under <b>This device</b>.
+                    Choose <b>Nickname</b> beside a device, enter a name, and
+                    select <b>Save nickname</b>. Save the field empty to use
+                    the device’s original name again.
+                </p>
+                <p>
+                    Select the star beside a device you’ve paired with for
+                    sending. It moves to the top of <b>Nearby devices</b> when
+                    it’s reachable. Select the star again to unpin it.
+                    Nicknames and favorites are saved on this device.
+                </p>
+            </section>
+            <section id="duplicate-preference">
+                <h2>Remember duplicate handling</h2>
+                <p>
+                    In an incoming offer, choose how Airpeer should handle
+                    duplicate filenames, then check <b>Remember duplicate handling</b>.
+                    Once you accept the offer, Airpeer preselects that choice on
+                    future offers. Each transfer still needs your approval.
+                </p>
+                <p>
+                    You can change the choice on any offer. To return to the
+                    default next time, clear the checkbox before accepting.
+                </p>
+            </section>
             <section id="batch-results">
                 <h2>Batch results and retry</h2>
                 <p>
@@ -395,6 +426,20 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     documents in an installed viewer. Use <b>Show in folder</b>
                     on desktop to reveal the file, or <b>Save a copy</b> on
                     Android to export it.
+                </p>
+            </section>
+            <section id="android-batch-export">
+                <h2>Save a received batch on Android</h2>
+                <p>
+                    In Airpeer 0.1.24 and later, open <b>History</b> and expand
+                    the received batch. Tap <b>Save batch</b> and choose a
+                    folder in Android’s Files picker. Airpeer copies the files
+                    to that folder and leaves the originals in Airpeer.
+                </p>
+                <p>
+                    If any files couldn’t be copied, Airpeer reports how many
+                    were saved. Use <b>Save a copy</b> beside an individual
+                    file to export just that file.
                 </p>
             </section>
             <section id="receive-sound">
