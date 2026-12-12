@@ -1152,6 +1152,7 @@ code {
 }
 .pairings-list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -1162,6 +1163,27 @@ code {
 }
 .pairings-list p {
   font-size: 13px;
+}
+.paired-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.paired-actions [aria-pressed="true"] {
+  color: var(--on-primary);
+  background: var(--primary);
+}
+.paired-nickname {
+  flex-basis: 100%;
+}
+.peer-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.peer-name svg {
+  flex: none;
+  color: var(--primary);
 }
 
 .drop-zone {
