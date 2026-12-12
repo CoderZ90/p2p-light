@@ -59,6 +59,7 @@ function Pairings({ close, preferences, change }: ReturnType<typeof usePairedPre
         setError('');
         try {
             await invoke('forget_device', { peerId });
+            change(peerId);
             setDevices(current => current?.filter(device => device.id !== peerId) ?? []);
         } catch (failure) {
             setError(String(failure));
