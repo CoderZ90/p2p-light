@@ -231,6 +231,16 @@ export function ReceiveProgress({ receiving, notify }: {
         </section>
     );
 }
+type DuplicateChoice = 'choose' | 'keep' | 'skip';
+const duplicatePreferenceKey = 'airpeer-duplicate-choice';
+
+function rememberedDuplicateChoice(): DuplicateChoice | undefined {
+    try {
+        const choice = localStorage.getItem(duplicatePreferenceKey);
+        if (choice === 'keep' || choice === 'skip' || (choice === 'choose' && !isAndroid)) return choice;
+    } catch { /* Use the platform default. */ }
+}
+
 export function IncomingOffer({
     offer,
     notify,
@@ -242,7 +252,9 @@ export function IncomingOffer({
     const [handled, setHandled] = useState(false);
     const [failure, setFailure] = useState('');
     const [remember, setRemember] = useState(false);
-    const [duplicates, setDuplicates] = useState<'choose' | 'keep' | 'skip'>(isAndroid ? 'keep' : 'choose');
+    const [preferred] = useState(rememberedDuplicateChoice);
+    const [duplicates, setDuplicates] = useState<DuplicateChoice>(preferred ?? (isAndroid ? 'keep' : 'choose'));
+    const [rememberDuplicates, setRememberDuplicates] = useState(Boolean(preferred));
 
     async function decide(accept: boolean) {
         if (action) return;
