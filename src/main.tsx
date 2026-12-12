@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Star, Volume2, VolumeX } from 'lucide-react';
 import { UpdatePrompt } from './update-prompt';
 import { AccentPicker } from './accent';
 import { DirectConnect } from './direct-connect';
@@ -478,7 +478,10 @@ function App() {
                                             <Symbol name="desktop_windows" />
                                         </span>
                                         <div className="peer-info">
-                                            <strong>{peer.name}</strong>
+                                            <strong className="peer-name">
+                                                {peer.favorite && <Star size={15} fill="currentColor" aria-label="Favorite" />}
+                                                <span>{peer.nickname || peer.name}</span>
+                                            </strong>
                                             <span className="platform">
                                                 {peer.platform}{peer.via_vpn && ' · VPN'}
                                             </span>
