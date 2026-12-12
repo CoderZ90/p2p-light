@@ -807,6 +807,31 @@ export function ReceivedFileActions({ historyId, notify, filename, labeled = fal
 
 const historyFilterPreference = 'airpeer-history-filters';
 
+function SaveBatch({ id, notify }: { id: string; notify: Notify }) {
+    const [saving, setSaving] = useState(false);
+    async function save() {
+        setSaving(true);
+        try {
+            const { saved, failed } = await invoke<{ saved: number; failed: number }>('export_received_batch', { batchId: id });
+            if (failed) {
+                notify({ text: `Saved ${saved} of ${saved + failed} files. ${failed} couldn’t be copied.`, error: true });
+            } else if (saved) {
+                notify({ text: `Saved ${saved} ${saved === 1 ? 'file' : 'files'}.` });
+            }
+        } catch (error) {
+            notify({ text: String(error), error: true });
+        } finally {
+            setSaving(false);
+        }
+    }
+    return <div className="batch-export">
+        <button type="button" className="transfer-button subtle" disabled={saving} onClick={() => void save()}>
+            <Download size={18} aria-hidden="true" />
+            {saving ? 'Saving batch…' : 'Save batch'}
+        </button>
+    </div>;
+}
+
 function useHistoryFilters() {
     const [filters, setFilters] = useState(() => {
         try {
@@ -942,6 +967,9 @@ export const TransferHistory = memo(function TransferHistory({
                                         </span>
                                         <span className="symbol batch-chevron" aria-hidden="true">expand_more</span>
                                     </summary>
+                                    {isAndroid && entry.direction === 'received' && entry.batch_id &&
+                                        files.some(file => file.saved_directory) &&
+                                        <SaveBatch id={entry.batch_id} notify={notify} />}
                                     <ul className="history-batch-files" aria-label={entry.batch_id ? 'Files in this transfer' : 'Files transferred that minute'}>
                                         {files.map(file => (
                                             <li key={file.id}>

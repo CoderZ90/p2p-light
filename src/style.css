@@ -1391,6 +1391,14 @@ code {
   padding: 0 12px 12px;
   list-style: none;
 }
+.batch-export {
+  padding: 0 12px 8px;
+}
+.batch-export button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .history-batch-files li {
   display: flex;
   align-items: center;
