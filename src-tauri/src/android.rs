@@ -211,6 +211,31 @@ fn received_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| error.to_string())
 }
 
+#[derive(Deserialize, serde::Serialize)]
+pub(crate) struct BatchExport {
+    saved: usize,
+    failed: usize,
+}
+
+#[tauri::command]
+pub async fn export_received_batch(
+    app: AppHandle,
+    state: tauri::State<'_, Transfers>,
+    batch_id: Uuid,
+) -> Result<BatchExport, String> {
+    let root = received_dir(&app)?;
+    let files = state.received_batch(batch_id).into_iter()
+        .map(|path| path.filter(|path| path.starts_with(&root)))
+        .collect::<Vec<_>>();
+    if !files.iter().any(Option::is_some) {
+        return Err("This received batch is no longer available.".into());
+    }
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin_async("exportBatch", json!({ "files": files }))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub async fn open_received_file(
     app: AppHandle,
