@@ -247,6 +247,48 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
         }
     }
 
+    @Command
+    fun exportBatch(invoke: Invoke) {
+        showPicker(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }, "batchFolderChosen")
+    }
+
+    @ActivityCallback
+    fun batchFolderChosen(invoke: Invoke, result: ActivityResult) {
+        val tree = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || tree == null) {
+            invoke.resolveObject(mapOf("saved" to 0, "failed" to 0))
+            return
+        }
+        val files = invoke.getArgs().getJSONArray("files")
+        thread(name = "airpeer-batch-export") {
+            try {
+                val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                val resolver = activity.contentResolver
+                var saved = 0
+                for (index in 0 until files.length()) {
+                    if (files.isNull(index)) continue
+                    var target: Uri? = null
+                    try {
+                        val file = ReceivedFileProvider.receivedFile(activity, File(files.getString(index)))
+                        target = DocumentsContract.createDocument(resolver, folder, ReceivedFileProvider.mime(file), file.name)
+                            ?: throw IOException("Could not create the export file.")
+                        val output = resolver.openOutputStream(target, "w")
+                            ?: throw IOException("Could not open the export file.")
+                        output.use { stream -> file.inputStream().use { it.copyTo(stream, 64 * 1024) } }
+                        saved++
+                    } catch (_: Exception) {
+                        target?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+                    }
+                }
+                invoke.resolveObject(mapOf("saved" to saved, "failed" to files.length() - saved))
+            } catch (_: Exception) {
+                invoke.reject("Could not save this batch in the selected folder.")
+            }
+        }
+    }
+
     private fun showPicker(invoke: Invoke, picker: Intent, callback: String) {
         activity.runOnUiThread {
             try {
