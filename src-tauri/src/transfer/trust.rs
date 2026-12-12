@@ -102,25 +102,30 @@ impl Store {
             let Ok(id) = Uuid::parse_str(id) else {
                 continue;
             };
-            let (name, sending) = match direction {
-                "send" => (self.outbound(id).ok().flatten().map(|peer| peer.name), true),
-                "receive" => (self.inbound(id).ok().flatten().map(|peer| peer.name), false),
-                _ => continue,
-            };
             let device = devices.entry(id).or_insert_with(|| PairedDevice {
                 id,
                 ..Default::default()
             });
-            if let Some(name) = name {
-                device.name = name;
-            }
-            if sending {
-                device.send = true;
-            } else {
-                device.receive = true;
+            match direction {
+                "send" => {
+                    if let Some(peer) = self.outbound(id).ok().flatten() {
+                        device.name = peer.name;
+                        device.fingerprint = Some(peer.fingerprint);
+                        device.send = true;
+                    }
+                }
+                "receive" => {
+                    if let Some(peer) = self.inbound(id).ok().flatten() {
+                        if !device.send {
+                            device.name = peer.name;
+                        }
+                        device.receive = true;
+                    }
+                }
+                _ => {}
             }
         }
-        Ok(devices.into_values().collect())
+        Ok(devices.into_values().filter(|device| device.send || device.receive).collect())
     }
 
     fn path(&self, id: Uuid, direction: &str) -> Option<PathBuf> {
