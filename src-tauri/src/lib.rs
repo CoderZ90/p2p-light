@@ -585,6 +585,8 @@ pub fn run() {
             #[cfg(target_os = "android")]
             android::open_saved_folder,
             #[cfg(target_os = "android")]
+            android::export_received_batch,
+            #[cfg(target_os = "android")]
             android::open_received_file,
             send_file,
             cancel_send,
