@@ -173,7 +173,7 @@ function Symbol({
 
 function App() {
     const { data, transfers, rememberCode, problem } = useAirpeer();
-    const [selected, setSelected] = useState<Pick<Device, 'id' | 'name' | 'transfer_batch'> | null>(null);
+    const [selected, setSelected] = useState<(Pick<Device, 'id' | 'name' | 'transfer_batch'> & { nickname?: string }) | null>(null);
     const [sharedCount, setSharedCount] = useState(0);
     const sharedRequest = useRef(0);
     const refreshSharedFiles = useCallback(() => {

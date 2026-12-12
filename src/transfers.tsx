@@ -359,7 +359,7 @@ type TrustStatus = { mode: 'code' | 'remembered' | 'changed'; name: string | nul
 export function SendTransfer({
     peer, ownCode, progress, close, onSent, notify, sharedCount, onSharedUsed,
 }: {
-    peer: { id: string; name: string; transfer_batch?: boolean };
+    peer: { id: string; name: string; transfer_batch?: boolean; nickname?: string };
     ownCode: string | null;
     progress: Progress | null;
     close: () => void;
@@ -392,7 +392,7 @@ export function SendTransfer({
     const transfer = progress?.id === attempt ? progress : null;
     const allowsBatch = peer.transfer_batch === true;
     const ready = trust?.mode === 'remembered' || (trust?.mode === 'code' && /^\d{6}$/.test(code));
-    const peerName = trust?.name ?? peer.name;
+    const peerName = trust?.mode === 'remembered' && peer.nickname ? peer.nickname : trust?.name ?? peer.name;
     const dropActive = dragging && !choosing && trust?.mode !== 'changed';
 
     useEffect(() => {
