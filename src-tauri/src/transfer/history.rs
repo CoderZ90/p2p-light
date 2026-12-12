@@ -214,6 +214,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn batch_export_only_resolves_receives_for_that_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let batch = Uuid::new_v4();
+        let location = dir.path().join("saved.txt");
+        let entry = |direction| Entry::new("offered.txt".into(), 1, "A".into(), "B".into(), direction);
+        let mut history = History::default();
+        history.record(entry(Direction::Received).with_location(&location).with_transfer(batch));
+        history.record(entry(Direction::Received).with_transfer(batch));
+        history.record(entry(Direction::Sent).with_location(&location).with_transfer(batch));
+        history.record(entry(Direction::Received).with_location(&location).with_transfer(Uuid::new_v4()));
+
+        assert_eq!(history.received_batch(batch), [None, Some(location)]);
+        assert!(history.received_batch(Uuid::new_v4()).is_empty());
+    }
+
+    #[test]
     fn duplicate_search_uses_only_previous_receives_in_the_app_folder() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("received");
