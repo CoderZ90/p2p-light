@@ -20,13 +20,18 @@ class ReceivedFileProvider : ContentProvider() {
 
         private fun root(context: Context) = File(context.applicationInfo.dataDir, "received").canonicalFile
 
-        fun uri(context: Context, file: File): Uri {
+        fun receivedFile(context: Context, file: File): File {
             val canonical = file.canonicalFile
             val folder = canonical.parentFile ?: throw FileNotFoundException()
             if (folder.parentFile != root(context) || !canonical.isFile) throw FileNotFoundException()
             UUID.fromString(folder.name)
+            return canonical
+        }
+
+        fun uri(context: Context, file: File): Uri {
+            val canonical = receivedFile(context, file)
             return Uri.Builder().scheme("content").authority(context.packageName + ".received")
-                .appendPath(folder.name).appendPath(canonical.name).build()
+                .appendPath(canonical.parentFile!!.name).appendPath(canonical.name).build()
         }
     }
 
