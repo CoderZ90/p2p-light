@@ -7,18 +7,41 @@ type Preference = { nickname?: string; favorite?: boolean; fingerprint?: string 
 type Preferences = Record<string, Preference>;
 const preferenceKey = 'airpeer-paired-device-preferences';
 
-export function PairedDevices() {
+export function usePairedPreferences() {
+    const [preferences, setPreferences] = useState<Preferences>(() => {
+        try {
+            const saved: unknown = JSON.parse(localStorage.getItem(preferenceKey) ?? '{}');
+            if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved as Preferences;
+        } catch { /* Use defaults if storage is unavailable. */ }
+        return {};
+    });
+    useEffect(() => {
+        try { localStorage.setItem(preferenceKey, JSON.stringify(preferences)); }
+        catch { /* Keep the preferences for this session. */ }
+    }, [preferences]);
+    function change(id: string, preference?: Preference) {
+        setPreferences(current => {
+            const next = { ...current };
+            if (preference?.favorite || preference?.nickname) next[id] = preference;
+            else delete next[id];
+            return next;
+        });
+    }
+    return { preferences, change };
+}
+
+export function PairedDevices({ preferences, change }: ReturnType<typeof usePairedPreferences>) {
     const [open, setOpen] = useState(false);
     return (
         <>
             <button type="button" className="transfer-button device-id" aria-haspopup="dialog"
                 onClick={() => setOpen(true)}>Paired devices</button>
-            {open && <Pairings close={() => setOpen(false)} />}
+            {open && <Pairings close={() => setOpen(false)} preferences={preferences} change={change} />}
         </>
     );
 }
 
-function Pairings({ close }: { close: () => void }) {
+function Pairings({ close, preferences, change }: ReturnType<typeof usePairedPreferences> & { close: () => void }) {
     const [devices, setDevices] = useState<Pairing[] | null>(null);
     const [forgetting, setForgetting] = useState<string | null>(null);
     const [error, setError] = useState('');

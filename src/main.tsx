@@ -14,7 +14,7 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { UpdatePrompt } from './update-prompt';
 import { AccentPicker } from './accent';
 import { DirectConnect } from './direct-connect';
-import { PairedDevices } from './paired-devices';
+import { PairedDevices, usePairedPreferences } from './paired-devices';
 import { BackgroundReceiving } from './background-receiving';
 import { useReceiveSound } from './receive-sound';
 import {
@@ -293,6 +293,7 @@ function App() {
         }
     }, [incomingNotice, notify, playReceiveSound]);
 
+    const pairedPreferences = usePairedPreferences();
     const active = Boolean(data?.active && !problem);
     const peers = data?.peers ?? [];
     const status = problem ? 'Unavailable' : active ? 'Listening' : 'Starting';
@@ -416,7 +417,7 @@ function App() {
                                     notify={notify}
                                 />
                             )}
-                            {local?.transfer_port && <PairedDevices />}
+                            {local?.transfer_port && <PairedDevices {...pairedPreferences} />}
                             {local?.transfer_port && <DirectConnect connect={setSelected} />}
                             {isAndroid && local?.transfer_port && <BackgroundReceiving notify={notify} />}
                         </div>
