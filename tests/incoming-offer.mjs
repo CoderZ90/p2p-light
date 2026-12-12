@@ -23,6 +23,8 @@ let sendCalls = 0;
 let batchDrafts;
 let openedHistory;
 let checkedLink;
+let savedBatch;
+let peerFingerprint = 'fixture';
 const sampleConnection = 'airpeer://192.168.1.42:55123/12345678-abcd-4abc-8abc-123456789012/1234567890abcdef1234567890abcdef';
 const callbacks = new Map();
 let tabCapture;
@@ -59,8 +61,11 @@ window.__TAURI_INTERNALS__ = {
                 local: { id: 'local', name: 'This device', platform: 'windows', transfer_port: 47733 },
                 active: true, error: null,
                 peers: [{
+                    id: 'other-peer', name: 'Other laptop', platform: 'windows',
+                    address: '192.168.1.20', transfer_port: 47733, transfer_fingerprint: 'other', transfer_batch: true,
+                }, {
                     id: 'vpn-peer', name: 'VPN laptop', platform: 'windows', via_vpn: true,
-                    address: '100.64.1.2', transfer_port: 47733, transfer_fingerprint: 'fixture', transfer_batch: true,
+                    address: '100.64.1.2', transfer_port: 47733, transfer_fingerprint: peerFingerprint, transfer_batch: true,
                 }],
             };
         }
@@ -81,7 +86,16 @@ window.__TAURI_INTERNALS__ = {
                 saved_filename: historyRevision === 2 ? 'test updated (1).txt' : 'test (1).txt',
                 saved_directory: 'fixture', size: 1, from: 'Another device', to: 'This device',
                 direction: 'received', timestamp: 0,
-            }], error: null };
+            }, ...['a', 'b'].map(id => ({
+                id, batch_id: 'received-batch', filename: id + '.txt', saved_filename: id + '.txt',
+                saved_directory: 'fixture', size: 1, from: 'Another device', to: 'This device',
+                direction: 'received', timestamp: 0,
+            }))], error: null };
+        }
+        if (command === 'paired_devices') return [{ id: 'vpn-peer', name: 'VPN laptop', send: true, receive: false, fingerprint: 'fixture' }];
+        if (command === 'export_received_batch') {
+            savedBatch = args.batchId;
+            return { saved: 1, failed: 1 };
         }
         if (command === 'background_receiving_status') return backgroundReceiving;
         if (command === 'plugin:event|listen' && args.event === 'airpeer-explorer-files') explorerListener = args.handler;
@@ -248,8 +262,33 @@ window.addEventListener('load', async () => {
         (await waitFor(() => button('Done'))).click();
         await waitFor(() => !document.querySelector('dialog[aria-labelledby="send-title"]'));
 
+        button('Paired devices').click();
+        (await waitFor(() => button('Nickname'))).click();
+        const nickname = await waitFor(() => document.querySelector('.paired-nickname input'));
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(nickname, 'Work laptop');
+        nickname.dispatchEvent(new Event('input', { bubbles: true }));
+        button('Save nickname').click();
+        (await waitFor(() => document.querySelector('button[aria-label="Favorite Work laptop"]'))).click();
+        (await waitFor(() => button('Done'))).click();
+        await waitFor(() => !document.querySelector('#pairings-title'));
+        const firstPeer = document.querySelector('ul[aria-label="Discovered devices"] > li');
+        if (!firstPeer?.querySelector('button[aria-label="Send to Work laptop"]')) throw new Error('Favorite device was not moved to the first row');
+        if (!JSON.parse(localStorage.getItem('airpeer-paired-device-preferences'))['vpn-peer'].favorite) throw new Error('Favorite was not saved locally');
+        peerFingerprint = 'changed';
+        document.dispatchEvent(new Event('visibilitychange'));
+        await waitFor(() => document.querySelector('button[aria-label="Send to VPN laptop"]'));
+        if (document.querySelector('button[aria-label="Send to Work laptop"]')) throw new Error('An unverified device inherited a trusted nickname');
+
         button('History').click();
         const search = await waitFor(() => document.querySelector('.history-filters input'));
+        const batch = await waitFor(() => document.querySelector('.history-batch summary'));
+        batch.click();
+        if (android) {
+            (await waitFor(() => button('Save batch'))).click();
+            await waitFor(() => savedBatch === 'received-batch' && document.querySelector('.toast')?.textContent.includes('Saved 1 of 2 files'));
+        } else if (button('Save batch')) {
+            throw new Error('Android batch export appeared on desktop');
+        }
         if (tabCapture && await tabCapture !== 'none') throw new Error('Tab navigation still captures the whole window');
         const direction = document.querySelector('.history-filters select');
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, '(1)');
@@ -347,7 +386,7 @@ try {
                 }, { once: true });
             });
             if (result !== 'pass') throw new Error(profile + ': ' + (result ?? 'Browser did not report a result.'));
-            console.log(profile + ' passed incoming offers, QR connect, batch retry, received-file actions, and theme switching.');
+            console.log(profile + ' passed duplicate preferences, favorites, QR connect, batch actions, and theme switching.');
         } finally {
             socket?.close();
             child.kill();
