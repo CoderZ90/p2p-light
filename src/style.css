@@ -13,6 +13,13 @@
   font-display: block;
 }
 
+@font-face {
+  font-family: 'Material Symbols Rounded';
+  src: url('./assets/material-symbols-devices.woff2?no-inline') format('woff2');
+  font-display: block;
+  unicode-range: U+E31E, U+E32C;
+}
+
 :root {
   color-scheme: dark;
   --base: #17111a;
