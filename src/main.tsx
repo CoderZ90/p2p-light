@@ -38,6 +38,7 @@ type Device = {
     id: string;
     name: string;
     platform: string;
+    is_laptop?: boolean;
     transfer_port?: number;
     transfer_fingerprint?: string;
     transfer_batch?: boolean;
@@ -169,6 +170,11 @@ function Symbol({
             {name}
         </span>
     );
+}
+
+function deviceIcon(device?: Device | null) {
+    if (device?.platform === 'android' || device?.platform === 'ios') return '\uE32C';
+    return device?.is_laptop ? '\uE31E' : 'desktop_windows';
 }
 
 function App() {
@@ -401,7 +407,7 @@ function App() {
                     <section className="identity" aria-labelledby="local-title">
                         <h2 id="local-title">This device</h2>
                         <div className="device-emblem">
-                            <Symbol name="desktop_windows" />
+                            <Symbol name={deviceIcon(local)} />
                         </div>
                         <div className="local-info">
                             <p className="device-name">
@@ -475,7 +481,7 @@ function App() {
                                 {peers.map((peer) => (
                                     <li key={peer.id} className="peer">
                                         <span className="peer-icon">
-                                            <Symbol name="desktop_windows" />
+                                            <Symbol name={deviceIcon(peer)} />
                                         </span>
                                         <div className="peer-info">
                                             <strong className="peer-name">
