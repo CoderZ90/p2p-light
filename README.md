@@ -58,7 +58,9 @@ Under the hood, the native backend is written in Rust with Tokio, while the inte
 | macOS | App / DMG | Built-in WKWebView |
 | Android *(testing)* | ARM64 APK | Android 7.0+ with current System WebView |
 
-[Windows releases](https://github.com/CoderZ90/p2p-light/releases) can be checked on GitHub. Desktop test packages are available as artifacts from the **Desktop builds** GitHub Actions workflow. macOS test builds are unsigned and unnotarized. Repository access may be required.
+Download [release builds](https://github.com/CoderZ90/p2p-light/releases) or read the [Airpeer 0.1.25 release notes](docs/release-notes/0.1.25.md). Desktop test packages are available from the **Desktop builds** GitHub Actions workflow. macOS builds are unsigned and unnotarized. Repository access may be required.
+
+In **Nearby devices**, a phone, laptop, or monitor icon helps you identify the receiver. A monitor also appears when a peer does not report its hardware form factor. Device names start with a capital letter in this view.
 
 ### Send your first file
 
@@ -84,6 +86,8 @@ Open **Direct connection** on the sender, enter the receiver’s IPv4 or IPv6 ad
 For a wired transfer, connect both devices to the same Ethernet switch or router, connect two computers directly by Ethernet, or enable USB tethering on your Android phone while it is connected to the computer. With a direct Ethernet cable and no DHCP server, use the devices’ automatic IPv4 addresses if both start with 169.254. You can also assign 192.168.50.1 and 192.168.50.2 with subnet mask 255.255.255.0 on the Ethernet adapters if that subnet is free. A gateway is unnecessary on that link.
 
 Manual IP lookup requires this feature on both devices and TCP port 47732 on the receiver. Files use the separately advertised TCP transfer port. If lookup is blocked or the receiver runs a link-only version, share its connection link through a trusted channel and paste it into the same field.
+
+Airpeer 0.1.25 restores the Linux direct-IP listener immediately after a restart, even while earlier connections are closing.
 
 The link includes the receiver’s address, current TCP port, device ID, and certificate fingerprint. First-time pairing still requires the receiver’s six-digit code, and the receiver still approves incoming files. Get a fresh link after restarting the receiver or changing its VPN address.
 
@@ -135,7 +139,7 @@ flowchart TD
     I --> J[Device appears in the list]
 ```
 
-An announcement contains the device identity, display name, platform, protocol version and information needed to establish the transfer connection, including its certificate fingerprint and transfer port. The source IP comes from the received datagram, rather than an address claimed in the beacon.
+An announcement contains the device identity, display name, platform, protocol version and information needed to establish the transfer connection, including its certificate fingerprint and transfer port. Laptop peers can advertise their form factor with the optional `is_laptop` field. The source IP comes from the received datagram.
 
 | Discovery setting | Value |
 | :--- | :--- |
@@ -245,17 +249,17 @@ The pairing code must be verified with the intended receiver. Local keys, saved 
 
 ## Development
 
-Install a supported Node.js LTS release, stable Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system.
+Install Bun, Node.js 24 LTS, stable Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system.
 
 ```sh
-npm ci
-npm run tauri -- dev
+bun install --frozen-lockfile
+bun run tauri dev
 ```
 
 Build and bundle on the target operating system:
 
 ```sh
-npm run tauri -- build -- --locked
+bun run tauri build -- --locked
 ```
 
 Outputs are written to `src-tauri/target/release/`. Use `--no-bundle` for the executable alone. Vite alone previews the UI, not the native networking functionality.
@@ -267,8 +271,8 @@ To build a test APK, set up Java, Android SDK platforms 36 and 37.0, the matchin
 
 ```sh
 rustup target add aarch64-linux-android
-npm ci
-npm run tauri -- android build --ci --debug --apk --target aarch64 -- --locked
+bun install --frozen-lockfile
+bun run tauri android build --ci --debug --apk --target aarch64 -- --locked
 ```
 
 Find the signed debug APK under `src-tauri/gen/android/app/build/outputs/apk/`.
@@ -278,12 +282,12 @@ Find the signed debug APK under `src-tauri/gen/android/app/build/outputs/apk/`.
 ## Testing
 
 ```sh
-npm run build
+bun run build
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 cargo test --locked --manifest-path src-tauri/Cargo.toml -- --ignored
 ```
 
-The default suite covers identity, discovery, peer registry and filename validation. Opt-in network tests cover encrypted transfers, consent, cancellation, overwrite protection and pairing revocation.
+The default suite covers identity, discovery, peer registry and filename validation. Opt-in network tests cover encrypted transfers, consent, cancellation, overwrite protection, pairing revocation, and immediate TCP listener restart on Linux.
 
 <details>
 <summary><strong>Test coverage and cross-device verification</strong></summary>
@@ -367,7 +371,7 @@ Saved pairings, device keys, transfer history, and completed files rely on the o
 
 Install the signed x64 Windows setup package once. When you close the app, Airpeer checks once for a newer Windows release. With no update or an unreachable feed, it closes normally. If a newer version exists, choose **Close and update** to download and verify it, or **Skip and close**. Escape cancels closing. Closing during a transfer skips the check.
 
-The Windows release workflow publishes a signed NSIS installer and a Tauri-compatible `latest.json` on app-code pushes to `main`. Website-only changes do not trigger it. Automatic downloads require the GitHub Releases feed to be publicly readable. Portable and older private-channel builds need a one-time installation of the new setup package.
+The Windows release workflow publishes a signed NSIS installer and a Tauri-compatible `latest.json` on app-code pushes to `main`. Add public release notes in `docs/release-notes/<version>.md` before publishing. Website-only changes do not trigger a release. Automatic downloads require the GitHub Releases feed to be publicly readable. Portable and older private-channel builds need a one-time installation of the new setup package.
 
 Configure the Actions secret `TAURI_SIGNING_PRIVATE_KEY` and variable `AIRMESH_UPDATER_PUBLIC_KEY` from the existing signing pair. A protected key also requires the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key outside the repository. To build a signed installer locally, run `./scripts/release.ps1 -Version 0.1.7 -Repository CoderZ90/p2p-light`. The script also accepts the existing key pair in the local AirMeshReleaseSigning folder. The updater public key and release signatures can be published; the signing private key and its password must stay secret.
 </details>
