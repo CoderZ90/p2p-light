@@ -177,6 +177,10 @@ function deviceIcon(device?: Device | null) {
     return device?.is_laptop ? '\uE31E' : 'desktop_windows';
 }
 
+function displayDeviceName(name: string) {
+    return name.replace(/^./u, letter => letter.toUpperCase());
+}
+
 function App() {
     const { data, transfers, rememberCode, problem } = useAirpeer();
     const [selected, setSelected] = useState<(Pick<Device, 'id' | 'name' | 'transfer_batch'> & { nickname?: string }) | null>(null);
@@ -411,10 +415,9 @@ function App() {
                         </div>
                         <div className="local-info">
                             <p className="device-name">
-                                {local?.name ??
-                                    (problem
-                                        ? 'Identity unavailable'
-                                        : 'Loading identity…')}
+                                {local
+                                    ? displayDeviceName(local.name)
+                                    : problem ? 'Identity unavailable' : 'Loading identity…'}
                             </p>
                             {local && (
                                 <p className="platform">{local.platform}</p>
@@ -486,7 +489,7 @@ function App() {
                                         <div className="peer-info">
                                             <strong className="peer-name">
                                                 {peer.favorite && <Star size={15} fill="currentColor" aria-label="Favorite" />}
-                                                <span>{peer.nickname || peer.name}</span>
+                                                <span>{displayDeviceName(peer.nickname || peer.name)}</span>
                                             </strong>
                                             <span className="platform">
                                                 {peer.platform}{peer.via_vpn && ' · VPN'}
@@ -501,7 +504,7 @@ function App() {
                                                 className="transfer-button subtle"
                                                 type="button"
                                                 disabled={selected !== null}
-                                                aria-label={`Send to ${peer.nickname || peer.name}`}
+                                                aria-label={`Send to ${displayDeviceName(peer.nickname || peer.name)}`}
                                                 onClick={() =>
                                                     setSelected(peer)
                                                 }
