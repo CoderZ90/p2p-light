@@ -485,7 +485,15 @@ fn is_laptop() -> bool {
         .is_ok_and(|output| output.status.success() && laptop_chassis(&String::from_utf8_lossy(&output.stdout)))
 }
 
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(target_os = "macos")]
+fn is_laptop() -> bool {
+    std::process::Command::new("/usr/sbin/ioreg")
+        .args(["-r", "-c", "AppleSmartBattery", "-d", "1"])
+        .output()
+        .is_ok_and(|output| output.status.success() && !output.stdout.is_empty())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn is_laptop() -> bool {
     false
 }
