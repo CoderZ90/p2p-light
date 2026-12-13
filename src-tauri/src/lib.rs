@@ -446,6 +446,7 @@ fn local_device(dir: &std::path::Path) -> Result<Device, String> {
         id,
         name,
         platform: std::env::consts::OS.into(),
+        is_laptop: false,
         transfer_port: None,
         transfer_fingerprint: None,
         transfer_batch: None,

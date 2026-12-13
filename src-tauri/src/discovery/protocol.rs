@@ -8,6 +8,8 @@ pub struct Device {
     pub id: Uuid,
     pub name: String,
     pub platform: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_laptop: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer_port: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -69,6 +71,7 @@ mod tests {
             id,
             name: "Desk".into(),
             platform: "linux".into(),
+            is_laptop: false,
             transfer_port: Some(47731),
             transfer_fingerprint: Some("0123456789abcdef0123456789abcdef".into()),
             transfer_batch: None,

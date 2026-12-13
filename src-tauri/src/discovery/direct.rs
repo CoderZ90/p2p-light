@@ -309,6 +309,7 @@ mod tests {
             id: Uuid::new_v4(),
             name: "Receiver".into(),
             platform: "test".into(),
+            is_laptop: false,
             transfer_port: Some(45678),
             transfer_fingerprint: Some("0123456789abcdef0123456789abcdef".into()),
             transfer_batch: Some(true),

@@ -991,6 +991,7 @@ mod tests {
             id: Uuid::new_v4(),
             name: "Test PC".into(),
             platform: "windows".into(),
+            is_laptop: false,
             transfer_port: None,
             transfer_fingerprint: None,
             transfer_batch: None,
