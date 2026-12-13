@@ -10,6 +10,7 @@ on:
             - 'scripts/release.ps1'
             - '.github/workflows/release.yml'
             - 'package*.json'
+            - 'bun.lock'
             - 'index.html'
             - 'tsconfig.json'
             - 'vite.config.ts'
@@ -33,8 +34,10 @@ jobs:
             - uses: actions/setup-node@v5
               with:
                   node-version: 24
-                  cache: npm
-            - run: npm ci
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.4.5
+            - run: bun install --frozen-lockfile
             - name: Build and publish a signed update
               shell: pwsh
               env:

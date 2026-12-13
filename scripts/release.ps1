@@ -61,7 +61,7 @@ try {
     if ((rustc -vV) -notcontains 'host: x86_64-pc-windows-msvc') {
         throw 'The release publisher requires the x64 Windows MSVC Rust toolchain.'
     }
-    npm run tauri -- build --ci --bundles nsis --config $configPath
+    bun run tauri build --ci --bundles nsis --config $configPath -- --locked
     if ($LASTEXITCODE -ne 0) { throw 'Airpeer build or updater signing failed.' }
 
     $bundle = Join-Path $root 'src-tauri/target/release/bundle/nsis'
