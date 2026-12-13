@@ -105,7 +105,10 @@ try {
             & gh release upload $tag $android --repo $Repository --clobber
             if ($LASTEXITCODE -ne 0) { throw 'GitHub could not upload the matching Android APK.' }
         }
-        & gh release edit $tag --repo $Repository --draft=false --latest
+        $notes = @()
+        $notesPath = Join-Path $root "docs/release-notes/$Version.md"
+        if (Test-Path -LiteralPath $notesPath) { $notes = @('--notes-file', $notesPath) }
+        & gh release edit $tag --repo $Repository --draft=false --latest @notes
         if ($LASTEXITCODE -ne 0) { throw 'GitHub could not publish the release draft.' }
     }
     Copy-Item -LiteralPath (Join-Path $bundle "$installer.sig") -Destination $output
