@@ -498,6 +498,15 @@ fn is_laptop() -> bool {
     false
 }
 
+#[cfg(all(test, any(target_os = "linux", windows)))]
+#[test]
+fn recognizes_portable_chassis_types() {
+    assert!(laptop_chassis("10\n"));
+    assert!(laptop_chassis("3\r\n31\r\n"));
+    assert!(!laptop_chassis("3\n"));
+    assert!(!laptop_chassis("unknown"));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
