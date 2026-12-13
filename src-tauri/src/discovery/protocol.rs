@@ -71,7 +71,7 @@ mod tests {
             id,
             name: "Desk".into(),
             platform: "linux".into(),
-            is_laptop: false,
+            is_laptop: true,
             transfer_port: Some(47731),
             transfer_fingerprint: Some("0123456789abcdef0123456789abcdef".into()),
             transfer_batch: None,
@@ -79,18 +79,15 @@ mod tests {
         .unwrap();
         let decoded = decode(&packet, local).unwrap();
         assert_eq!(decoded.id, id);
+        assert!(decoded.is_laptop);
         assert_eq!(decoded.transfer_port, Some(47731));
         let mut legacy: serde_json::Value = serde_json::from_slice(&packet).unwrap();
-        legacy["device"]
-            .as_object_mut()
-            .unwrap()
-            .remove("transfer_port");
-        assert_eq!(
-            decode(&serde_json::to_vec(&legacy).unwrap(), local)
-                .unwrap()
-                .transfer_port,
-            None
-        );
+        let device = legacy["device"].as_object_mut().unwrap();
+        device.remove("transfer_port");
+        device.remove("is_laptop");
+        let decoded = decode(&serde_json::to_vec(&legacy).unwrap(), local).unwrap();
+        assert_eq!(decoded.transfer_port, None);
+        assert!(!decoded.is_laptop);
         assert!(decode(&packet, id).is_none());
         for (field, value) in [
             ("protocol", serde_json::json!("other")),
