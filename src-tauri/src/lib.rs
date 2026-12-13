@@ -446,11 +446,29 @@ fn local_device(dir: &std::path::Path) -> Result<Device, String> {
         id,
         name,
         platform: std::env::consts::OS.into(),
-        is_laptop: false,
+        is_laptop: is_laptop(),
         transfer_port: None,
         transfer_fingerprint: None,
         transfer_batch: None,
     })
+}
+
+#[cfg(target_os = "linux")]
+fn laptop_chassis(chassis: &str) -> bool {
+    chassis.split_whitespace().any(|value| {
+        matches!(value.parse::<u8>(), Ok(8..=10 | 14 | 31 | 32))
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn is_laptop() -> bool {
+    std::fs::read_to_string("/sys/class/dmi/id/chassis_type")
+        .is_ok_and(|chassis| laptop_chassis(&chassis))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn is_laptop() -> bool {
+    false
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
