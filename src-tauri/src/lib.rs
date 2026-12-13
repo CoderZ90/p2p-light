@@ -453,7 +453,7 @@ fn local_device(dir: &std::path::Path) -> Result<Device, String> {
     })
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 fn laptop_chassis(chassis: &str) -> bool {
     chassis.split_whitespace().any(|value| {
         matches!(value.parse::<u8>(), Ok(8..=10 | 14 | 31 | 32))
@@ -466,7 +466,26 @@ fn is_laptop() -> bool {
         .is_ok_and(|chassis| laptop_chassis(&chassis))
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+fn is_laptop() -> bool {
+    use std::os::windows::process::CommandExt;
+
+    let Some(root) = std::env::var_os("SystemRoot") else {
+        return false;
+    };
+    let powershell = std::path::PathBuf::from(root)
+        .join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    std::process::Command::new(powershell)
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .args([
+            "-NoProfile", "-NonInteractive", "-Command",
+            "(Get-CimInstance -ClassName Win32_SystemEnclosure -OperationTimeoutSec 3).ChassisTypes",
+        ])
+        .output()
+        .is_ok_and(|output| output.status.success() && laptop_chassis(&String::from_utf8_lossy(&output.stdout)))
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 fn is_laptop() -> bool {
     false
 }
