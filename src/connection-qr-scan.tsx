@@ -61,7 +61,7 @@ export function ConnectionQrScan({ onScan }: { onScan: (link: string) => void })
         };
     }, [camera]);
 
-    async function fromImage(file: File) {
+    async function fromImage(file: Blob) {
         const request = ++imageRequest.current;
         setCamera(false);
         setStatus('Reading QR image…');
