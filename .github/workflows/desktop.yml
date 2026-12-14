@@ -13,11 +13,7 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - runner: windows-latest
-                      packages: src-tauri/target/release/bundle/nsis/*.exe
-                    - runner: ubuntu-22.04
-                      packages: src-tauri/target/release/bundle/deb/*.deb
-                    - runner: macos-latest
+                    - runner: macos-15
                       packages: src-tauri/target/release/bundle/dmg/*.dmg
         runs-on: ${{ matrix.runner }}
         steps:
