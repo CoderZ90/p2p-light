@@ -36,6 +36,20 @@ pub(crate) fn watch_incoming_offers(app: AppHandle, transfers: &Transfers) {
 }
 
 #[derive(Deserialize)]
+struct QrPhoto {
+    jpeg: Option<String>,
+}
+
+#[tauri::command]
+pub async fn capture_qr_photo(app: AppHandle) -> Result<Option<String>, String> {
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin_async::<QrPhoto>("captureQrPhoto", json!({}))
+        .await
+        .map(|photo| photo.jpeg)
+        .map_err(|error| error.to_string())
+}
+
+#[derive(Deserialize)]
 struct BackgroundReceiving {
     enabled: bool,
 }
