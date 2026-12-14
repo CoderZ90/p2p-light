@@ -2,6 +2,7 @@ package local.airmesh.desktop
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -102,7 +103,8 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
                 val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", photo)
                 val camera = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
                     putExtra(MediaStore.EXTRA_OUTPUT, uri)
-                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    clipData = ClipData.newRawUri("QR photo", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 }
                 startActivityForResult(invoke, camera, "qrPhotoCaptured")
             } catch (_: Exception) {
