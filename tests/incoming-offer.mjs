@@ -24,6 +24,8 @@ let sendCalls = 0;
 let batchDrafts;
 let openedHistory;
 let checkedLink;
+let cameraCalls = 0;
+let capturedJpeg = null;
 let savedBatch;
 let peerFingerprint = 'fixture';
 const sampleConnection = 'airpeer://192.168.1.42:55123/12345678-abcd-4abc-8abc-123456789012/1234567890abcdef1234567890abcdef';
@@ -102,6 +104,10 @@ window.__TAURI_INTERNALS__ = {
         if (command === 'plugin:event|listen' && args.event === 'airpeer-explorer-files') explorerListener = args.handler;
         if (command === 'shared_file_count') return sharedFiles;
         if (command === 'clear_explorer_files') sharedFiles = 0;
+        if (command === 'capture_qr_photo') {
+            cameraCalls++;
+            return capturedJpeg;
+        }
         if (command === 'connection_links') {
             return [{ address: '192.168.1.42', adapter: 'Wi-Fi', link: sampleConnection }];
         }
