@@ -624,6 +624,8 @@ pub fn run() {
             android::choose_file,
             #[cfg(target_os = "android")]
             android::shared_file_count,
+            #[cfg(target_os = "android")]
+            android::capture_qr_photo,
             #[cfg(windows)]
             explorer::shared_file_count,
             #[cfg(windows)]
