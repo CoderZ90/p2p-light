@@ -8,8 +8,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.activity.result.ActivityResult
+import androidx.core.content.FileProvider
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
@@ -22,6 +24,7 @@ import kotlin.concurrent.thread
 class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(activity) {
     private val updater = AndroidUpdater(activity)
     private val shareReceipt = ShareReceipt<Intent>()
+    private var qrCapture: File? = null
 
     @Command
     fun checkUpdate(invoke: Invoke) = updater.check(invoke)
@@ -81,6 +84,32 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
         activity.runOnUiThread {
             BackgroundReceiveService.setOffer(id)
             invoke.resolve()
+        }
+    }
+
+    @Command
+    fun captureQrPhoto(invoke: Invoke) {
+        activity.runOnUiThread {
+            if (qrCapture != null) {
+                invoke.reject("The QR camera is already open.")
+                return@runOnUiThread
+            }
+            try {
+                val folder = File(activity.cacheDir, "qr-camera")
+                folder.mkdirs()
+                val photo = File.createTempFile("capture-", ".jpg", folder)
+                qrCapture = photo
+                val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", photo)
+                val camera = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                    putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                }
+                startActivityForResult(invoke, camera, "qrPhotoCaptured")
+            } catch (_: Exception) {
+                qrCapture?.delete()
+                qrCapture = null
+                invoke.reject("Android’s camera could not be opened.")
+            }
         }
     }
 
