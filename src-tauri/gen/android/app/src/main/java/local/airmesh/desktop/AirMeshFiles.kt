@@ -115,6 +115,24 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
         }
     }
 
+    @ActivityCallback
+    fun qrPhotoCaptured(invoke: Invoke, result: ActivityResult) {
+        val photo = qrCapture
+        qrCapture = null
+        if (result.resultCode != Activity.RESULT_OK) {
+            photo?.delete()
+            invoke.resolveObject(emptyMap<String, String>())
+            return
+        }
+        if (photo == null || photo.length() == 0L) {
+            photo?.delete()
+            invoke.reject("The camera didn’t return a photo.")
+            return
+        }
+        photo.delete()
+        invoke.reject("Couldn’t read the camera photo.")
+    }
+
     @Command
     fun choose(invoke: Invoke) {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
