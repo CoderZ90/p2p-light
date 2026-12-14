@@ -257,10 +257,22 @@ window.addEventListener('load', async () => {
             if (!document.querySelector('.qr-scan')) throw new Error('Cancel closed the QR scanner');
         }
         const image = await fetch(qr.src).then(response => response.blob());
-        const qrFiles = new DataTransfer();
-        qrFiles.items.add(new File([image], 'airpeer.gif', { type: 'image/gif' }));
-        picker.files = qrFiles.files;
-        picker.dispatchEvent(new Event('change', { bubbles: true }));
+        if (android) {
+            const bitmap = await createImageBitmap(image);
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            canvas.getContext('2d').drawImage(bitmap, 0, 0);
+            bitmap.close();
+            capturedJpeg = canvas.toDataURL('image/jpeg').split(',')[1];
+            button('Scan with camera').click();
+            await waitFor(() => cameraCalls === 2);
+        } else {
+            const qrFiles = new DataTransfer();
+            qrFiles.items.add(new File([image], 'airpeer.gif', { type: 'image/gif' }));
+            picker.files = qrFiles.files;
+            picker.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         await waitFor(() => document.querySelector('#vpn-title')?.parentElement.textContent.includes('QR code read'));
         if (checkedLink !== undefined) throw new Error('Scanning a QR code connected without user confirmation');
         button('Continue to send').click();
