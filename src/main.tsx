@@ -32,8 +32,6 @@ import {
 } from './transfers';
 import './style.css';
 
-const appIcon = new URL('../src-tauri/icons/icon.png', import.meta.url).href;
-
 type Device = {
     id: string;
     name: string;
@@ -317,13 +315,14 @@ function App() {
         <div className="shell" data-platform={isAndroid ? "android" : undefined}>
             <header className="toolbar">
                 <div className="brand">
-                    <img
-                        src={appIcon}
-                        width={39}
-                        height={39}
-                        alt=""
-                        className="shrink-0"
-                    />
+                    <svg className="brand-mark" viewBox="0 0 256 256" width="39" height="39" aria-hidden="true">
+                        <path d="m51 178 77-127 77 127Z" stroke="currentColor" fill="none" strokeWidth="12" />
+                        <g fill="currentColor">
+                            <circle cx="51" cy="178" r="16" />
+                            <circle cx="128" cy="51" r="16" />
+                            <circle cx="205" cy="178" r="16" />
+                        </g>
+                    </svg>
                     Airpeer
                 </div>
                 <div className="appearance">
