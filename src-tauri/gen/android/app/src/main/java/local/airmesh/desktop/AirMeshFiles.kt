@@ -143,7 +143,14 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
     }
 
     private fun encodeQrPhoto(photo: File): String {
-        val bitmap = BitmapFactory.decodeFile(photo.path) ?: throw IOException("Invalid camera photo.")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(photo.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Invalid camera photo.")
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > 2560) inSampleSize *= 2
+        }
+        val bitmap = BitmapFactory.decodeFile(photo.path, options) ?: throw IOException("Invalid camera photo.")
         try {
             val bytes = ByteArrayOutputStream()
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, bytes)) throw IOException("Invalid camera photo.")
