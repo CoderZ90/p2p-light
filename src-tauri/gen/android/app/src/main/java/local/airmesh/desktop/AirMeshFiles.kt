@@ -5,11 +5,14 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.provider.MediaStore
+import android.util.Base64
 import android.webkit.MimeTypeMap
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
@@ -17,6 +20,7 @@ import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -129,8 +133,24 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
             invoke.reject("The camera didn’t return a photo.")
             return
         }
-        photo.delete()
-        invoke.reject("Couldn’t read the camera photo.")
+        try {
+            invoke.resolveObject(mapOf("jpeg" to encodeQrPhoto(photo)))
+        } catch (_: Exception) {
+            invoke.reject("Couldn’t read the camera photo.")
+        } finally {
+            photo.delete()
+        }
+    }
+
+    private fun encodeQrPhoto(photo: File): String {
+        val bitmap = BitmapFactory.decodeFile(photo.path) ?: throw IOException("Invalid camera photo.")
+        try {
+            val bytes = ByteArrayOutputStream()
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, bytes)) throw IOException("Invalid camera photo.")
+            return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     @Command
