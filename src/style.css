@@ -201,7 +201,6 @@ html:has(.mesh-dialog[open]) {
   font-weight: 670;
   letter-spacing: -0.025em;
 }
-.brand-mark,
 .peer-icon,
 .device-emblem,
 .radar {
@@ -209,11 +208,10 @@ html:has(.mesh-dialog[open]) {
   place-items: center;
 }
 .brand-mark {
-  width: 39px;
-  height: 39px;
-  border-radius: 14px;
-  background: var(--identity);
-  color: var(--on-identity);
+  flex: none;
+  border-radius: 17.1875%;
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .theme-control {
