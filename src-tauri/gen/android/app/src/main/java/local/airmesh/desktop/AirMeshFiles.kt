@@ -133,12 +133,14 @@ class AirMeshFiles(private val activity: Activity) : app.tauri.plugin.Plugin(act
             invoke.reject("The camera didn’t return a photo.")
             return
         }
-        try {
-            invoke.resolveObject(mapOf("jpeg" to encodeQrPhoto(photo)))
-        } catch (_: Exception) {
-            invoke.reject("Couldn’t read the camera photo.")
-        } finally {
-            photo.delete()
+        thread(name = "airpeer-qr-photo") {
+            try {
+                invoke.resolveObject(mapOf("jpeg" to encodeQrPhoto(photo)))
+            } catch (_: Exception) {
+                invoke.reject("Couldn’t read the camera photo.")
+            } finally {
+                photo.delete()
+            }
         }
     }
 
