@@ -3,6 +3,7 @@ I want to build a lightweight, cross-platform, local-first peer-to-peer file-sha
 This project will eventually serve as a foundation for a decentralized local networking ecosystem called Airpeer.
 
 Tech stack:
+
 - Tauri
 - Rust
 - React and TypeScript
@@ -11,6 +12,7 @@ Tech stack:
 - Axum
 
 Architecture requirements:
+
 - No centralized server.
 - No accounts or cloud dependencies.
 - No internet connection required.
@@ -22,6 +24,7 @@ Architecture requirements:
 - Design for authenticated and encrypted communication.
 
 For now, implement only Phase 1:
+
 1. Initialize the project.
 2. Create a modular Rust networking engine.
 3. Generate a persistent local device ID.

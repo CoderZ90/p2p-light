@@ -52,7 +52,10 @@ pub async fn background_receiving_status(app: AppHandle) -> Result<bool, String>
 #[tauri::command]
 pub async fn set_background_receiving(app: AppHandle, enabled: bool) -> Result<bool, String> {
     app.state::<PluginHandle<Wry>>()
-        .run_mobile_plugin_async::<BackgroundReceiving>("setBackgroundReceiving", json!({ "enabled": enabled }))
+        .run_mobile_plugin_async::<BackgroundReceiving>(
+            "setBackgroundReceiving",
+            json!({ "enabled": enabled }),
+        )
         .await
         .map(|status| status.enabled)
         .map_err(|error| error.to_string())
@@ -199,7 +202,12 @@ pub async fn decide_transfer(
         folder.push(&offer.filename);
     }
     state.decide_with_duplicate_root(
-        offer_id, Some(folder), remember, false, skip_identical.unwrap_or(false), Some(&received),
+        offer_id,
+        Some(folder),
+        remember,
+        false,
+        skip_identical.unwrap_or(false),
+        Some(&received),
     )?;
     Ok(true)
 }
@@ -224,7 +232,9 @@ pub async fn export_received_batch(
     batch_id: Uuid,
 ) -> Result<BatchExport, String> {
     let root = received_dir(&app)?;
-    let files = state.received_batch(batch_id).into_iter()
+    let files = state
+        .received_batch(batch_id)
+        .into_iter()
         .map(|path| path.filter(|path| path.starts_with(&root)))
         .collect::<Vec<_>>();
     if !files.iter().any(Option::is_some) {

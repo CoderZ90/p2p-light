@@ -1,5 +1,3 @@
-/* Hallmark v2 | theme: Airpeer Material 3 (by request) | signature: a file crossing the local network | job: download */
-/* critique: Keep platform and package details in the download list and the device path in the hero. */
 @font-face {
   font-family: 'Google Sans Flex';
   src: url('/assets/google-sans-flex.woff2') format('woff2');
@@ -975,8 +973,21 @@ summary:focus-visible {
   }
 }
 @media (min-width: 701px) {
-  header.wrap { position: sticky; top: 0; z-index: 4; pointer-events: none; }
-  header.wrap > * { pointer-events: auto; }
-  header .brand { background: var(--base); border-radius: 24px; padding-right: 12px; }
-  html { scroll-padding-top: 96px; }
+  header.wrap {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    pointer-events: none;
+  }
+  header.wrap > * {
+    pointer-events: auto;
+  }
+  header .brand {
+    background: var(--base);
+    border-radius: 24px;
+    padding-right: 12px;
+  }
+  html {
+    scroll-padding-top: 96px;
+  }
 }

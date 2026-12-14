@@ -4,7 +4,8 @@ import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const chrome = process.env.AIRPEER_TEST_CHROME;
-if (!chrome) throw new Error('Set AIRPEER_TEST_CHROME to a Chromium executable.');
+if (!chrome)
+    throw new Error('Set AIRPEER_TEST_CHROME to a Chromium executable.');
 
 const fixture = `dist/airpeer-incoming-test-${process.pid}.html`;
 const script = `
@@ -327,47 +328,95 @@ window.addEventListener('load', async () => {
     }
 });
 </script>`;
-const html = readFileSync('dist/index.html', 'utf8').replaceAll('="/assets/', '="./assets/');
-writeFileSync(fixture, html.replace('<head>', '<head>' + script), { flag: 'wx' });
+const html = readFileSync('dist/index.html', 'utf8').replaceAll(
+    '="/assets/',
+    '="./assets/',
+);
+writeFileSync(fixture, html.replace('<head>', '<head>' + script), {
+    flag: 'wx',
+});
 try {
     for (const [profile, flags, mobile] of [
         ['Desktop', []],
         ['Desktop reduced motion', ['--force-prefers-reduced-motion']],
-        ['Android layout', ['--user-agent=Mozilla/5.0 (Linux; Android 14) Mobile Safari/537.36'], true],
+        [
+            'Android layout',
+            [
+                '--user-agent=Mozilla/5.0 (Linux; Android 14) Mobile Safari/537.36',
+            ],
+            true,
+        ],
     ]) {
-        const child = spawn(chrome, [
-            '--headless', '--disable-gpu', '--allow-file-access-from-files',
-            '--remote-debugging-port=0', ...flags, pathToFileURL(fixture).href,
-        ], { stdio: ['ignore', 'ignore', 'pipe'] });
+        const child = spawn(
+            chrome,
+            [
+                '--headless',
+                '--disable-gpu',
+                '--allow-file-access-from-files',
+                '--remote-debugging-port=0',
+                ...flags,
+                pathToFileURL(fixture).href,
+            ],
+            { stdio: ['ignore', 'ignore', 'pipe'] },
+        );
         let socket;
         const timeout = AbortSignal.timeout(20000);
         try {
             const port = await new Promise((resolve, reject) => {
-                timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
+                timeout.addEventListener(
+                    'abort',
+                    () => reject(timeout.reason),
+                    { once: true },
+                );
                 child.once('error', reject);
-                child.once('exit', code => reject(new Error('Chromium exited with code ' + code)));
-                child.stderr.on('data', chunk => {
-                    const address = chunk.toString().match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);
+                child.once('exit', (code) =>
+                    reject(new Error('Chromium exited with code ' + code)),
+                );
+                child.stderr.on('data', (chunk) => {
+                    const address = chunk
+                        .toString()
+                        .match(
+                            /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/,
+                        );
                     if (address) resolve(address[1]);
                 });
             });
-            const pages = await fetch('http://127.0.0.1:' + port + '/json', { signal: timeout }).then(response => response.json());
-            socket = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
+            const pages = await fetch('http://127.0.0.1:' + port + '/json', {
+                signal: timeout,
+            }).then((response) => response.json());
+            socket = new WebSocket(
+                pages.find((page) => page.type === 'page').webSocketDebuggerUrl,
+            );
             const result = await new Promise((resolve, reject) => {
                 function readResult() {
-                    if (socket.readyState !== WebSocket.OPEN || timeout.aborted) return;
-                    socket.send(JSON.stringify({
-                        id: 1,
-                        method: 'Runtime.evaluate',
-                        params: { expression: 'document.documentElement?.dataset.test' },
-                    }));
+                    if (socket.readyState !== WebSocket.OPEN || timeout.aborted)
+                        return;
+                    socket.send(
+                        JSON.stringify({
+                            id: 1,
+                            method: 'Runtime.evaluate',
+                            params: {
+                                expression:
+                                    'document.documentElement?.dataset.test',
+                            },
+                        }),
+                    );
                 }
-                timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
-                socket.addEventListener('error', () => reject(new Error('Cannot connect to Chromium')), { once: true });
-                socket.addEventListener('message', event => {
+                timeout.addEventListener(
+                    'abort',
+                    () => reject(timeout.reason),
+                    { once: true },
+                );
+                socket.addEventListener(
+                    'error',
+                    () => reject(new Error('Cannot connect to Chromium')),
+                    { once: true },
+                );
+                socket.addEventListener('message', (event) => {
                     const message = JSON.parse(event.data);
                     if (message.id === 2) {
-                        if (message.error) reject(new Error(message.error.message));
+                        if (message.error)
+                            reject(new Error(message.error.message));
                         else readResult();
                         return;
                     }
@@ -376,17 +425,36 @@ try {
                     if (value) resolve(value);
                     else setTimeout(readResult, 25);
                 });
-                socket.addEventListener('open', () => {
-                    if (!mobile) return readResult();
-                    socket.send(JSON.stringify({
-                        id: 2,
-                        method: 'Emulation.setDeviceMetricsOverride',
-                        params: { width: 390, height: 844, deviceScaleFactor: 1, mobile: true },
-                    }));
-                }, { once: true });
+                socket.addEventListener(
+                    'open',
+                    () => {
+                        if (!mobile) return readResult();
+                        socket.send(
+                            JSON.stringify({
+                                id: 2,
+                                method: 'Emulation.setDeviceMetricsOverride',
+                                params: {
+                                    width: 390,
+                                    height: 844,
+                                    deviceScaleFactor: 1,
+                                    mobile: true,
+                                },
+                            }),
+                        );
+                    },
+                    { once: true },
+                );
             });
-            if (result !== 'pass') throw new Error(profile + ': ' + (result ?? 'Browser did not report a result.'));
-            console.log(profile + ' passed duplicate preferences, favorites, QR connect, batch actions, and theme switching.');
+            if (result !== 'pass')
+                throw new Error(
+                    profile +
+                        ': ' +
+                        (result ?? 'Browser did not report a result.'),
+                );
+            console.log(
+                profile +
+                    ' passed duplicate preferences, favorites, QR connect, batch actions, and theme switching.',
+            );
         } finally {
             socket?.close();
             child.kill();

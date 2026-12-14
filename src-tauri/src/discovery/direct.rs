@@ -2,7 +2,11 @@ use super::protocol::{self, Device, MAX_BYTES};
 use super::{Shared, TransferPeer};
 use crate::transfer::Transfers;
 use serde::Serialize;
-use std::{net::{IpAddr, SocketAddr}, sync::Arc, time::Instant};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+    time::Instant,
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -38,19 +42,32 @@ async fn serve_addresses(
         let sent = timeout(Duration::from_secs(1), async {
             client.write_all(beacon).await?;
             client.shutdown().await
-        }).await;
+        })
+        .await;
         let source = source.ip().to_canonical();
-        if matches!(sent, Ok(Ok(()))) && super::vpn::tailscale_ip(source)
-            && client.local_addr().is_ok_and(|address| super::vpn::tailscale_ip(address.ip().to_canonical()))
+        if matches!(sent, Ok(Ok(())))
+            && super::vpn::tailscale_ip(source)
+            && client
+                .local_addr()
+                .is_ok_and(|address| super::vpn::tailscale_ip(address.ip().to_canonical()))
         {
-            if let (Some((shared, local)), Ok(permit)) = (&discovery, slots.clone().try_acquire_owned()) {
+            if let (Some((shared, local)), Ok(permit)) =
+                (&discovery, slots.clone().try_acquire_owned())
+            {
                 let (shared, local) = (shared.clone(), *local);
                 tokio::spawn(async move {
                     let _permit = permit;
-                    if matches!(timeout(Duration::from_millis(250), client.read_u8()).await, Ok(Ok(VPN_RETURN))) {
+                    if matches!(
+                        timeout(Duration::from_millis(250), client.read_u8()).await,
+                        Ok(Ok(VPN_RETURN))
+                    ) {
                         // Derive the callback address from the connection, never from supplied data.
                         if let Some(device) = probe_vpn(source, local, false).await {
-                            shared.lock().await.vpn_registry.observe_vpn(device, source, Instant::now());
+                            shared.lock().await.vpn_registry.observe_vpn(
+                                device,
+                                source,
+                                Instant::now(),
+                            );
                         }
                     }
                 });
@@ -64,7 +81,11 @@ async fn lookup(endpoint: SocketAddr, local: Uuid) -> Result<TransferPeer, Strin
     transfer_peer(device, endpoint.ip())
 }
 
-async fn lookup_device(endpoint: SocketAddr, local: Uuid, request_return: bool) -> Result<Device, String> {
+async fn lookup_device(
+    endpoint: SocketAddr,
+    local: Uuid,
+    request_return: bool,
+) -> Result<Device, String> {
     let read = async {
         let mut socket = TcpStream::connect(endpoint).await?;
         let mut bytes = Vec::new();
@@ -72,7 +93,8 @@ async fn lookup_device(endpoint: SocketAddr, local: Uuid, request_return: bool) 
             .take(MAX_BYTES as u64 + 1)
             .read_to_end(&mut bytes)
             .await?;
-        if request_return && super::vpn::tailscale_ip(endpoint.ip())
+        if request_return
+            && super::vpn::tailscale_ip(endpoint.ip())
             && protocol::decode(&bytes, local).is_some()
         {
             let _ = socket.write_u8(VPN_RETURN).await;
@@ -87,7 +109,8 @@ async fn lookup_device(endpoint: SocketAddr, local: Uuid, request_return: bool) 
                 "TCP port 47732 refused the connection. Open Airpeer on the receiver or paste its connection link.",
             _ => "Could not read from the receiver. Check the IP address, network route, and firewall.",
         })?;
-    protocol::decode(&bytes, local).ok_or("This address did not return another Airpeer device.".into())
+    protocol::decode(&bytes, local)
+        .ok_or("This address did not return another Airpeer device.".into())
 }
 
 fn transfer_peer(device: Device, ip: IpAddr) -> Result<TransferPeer, String> {
@@ -109,7 +132,9 @@ fn transfer_peer(device: Device, ip: IpAddr) -> Result<TransferPeer, String> {
 
 pub(super) async fn probe_vpn(ip: IpAddr, local: Uuid, request_return: bool) -> Option<Device> {
     let probe = async {
-        let device = lookup_device(SocketAddr::new(ip, LOOKUP_PORT), local, request_return).await.ok()?;
+        let device = lookup_device(SocketAddr::new(ip, LOOKUP_PORT), local, request_return)
+            .await
+            .ok()?;
         let peer = transfer_peer(device.clone(), ip).ok()?;
         check_transfer_endpoint(&peer).await.ok()?;
         Some(device)
@@ -339,7 +364,9 @@ mod tests {
         let socket = crate::net::listen(0).unwrap();
         let endpoint = SocketAddr::from(([127, 0, 0, 1], socket.local_addr().unwrap().port()));
         let server =
-            tokio::spawn(async move { serve_addresses(socket, &[b'x'; MAX_BYTES + 1], None).await });
+            tokio::spawn(
+                async move { serve_addresses(socket, &[b'x'; MAX_BYTES + 1], None).await },
+            );
         assert!(lookup(endpoint, Uuid::new_v4()).await.is_err());
         server.abort();
     }

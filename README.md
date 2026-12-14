@@ -15,6 +15,7 @@
 </p>
 
 # Airpeer
+
 **Share files nearby. No internet required.**
 
 ![Rust](https://img.shields.io/badge/Rust-1f2937?style=flat-square&logo=rust&logoColor=white)
@@ -38,25 +39,25 @@ Under the hood, the native backend is written in Rust with Tokio, while the inte
 
 ## Features
 
-| | |
-| :--- | :--- |
-| **Automatic discovery**<br>Find nearby Airpeer devices without entering IP addresses. | **Offline transfers**<br>Send files over a shared local network, even without internet. |
-| **Authenticated encryption**<br>TLS 1.3, certificate pinning and six-digit pairing via SPAKE2. | **Batch sharing**<br>Send up to 24 files, with three concurrent streams. |
-| **Transfer controls**<br>Live progress, speed, estimated time remaining and cancellation. | **Local history**<br>Keep up to 200 completed transfers and reopen received file locations. |
-| **Remembered devices**<br>Skip the pairing code on future sends in the approved direction. | **Safe file handling**<br>Receiver approval, overwrite protection and incomplete-file cleanup. |
+|                                                                                                   |                                                                                                  |
+| :------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------- |
+| **Automatic discovery**<br>Find nearby Airpeer devices without entering IP addresses.             | **Offline transfers**<br>Send files over a shared local network, even without internet.          |
+| **Authenticated encryption**<br>TLS 1.3, certificate pinning and six-digit pairing via SPAKE2.    | **Batch sharing**<br>Send up to 24 files, with three concurrent streams.                         |
+| **Transfer controls**<br>Live progress, speed, estimated time remaining and cancellation.         | **Local history**<br>Keep up to 200 completed transfers and reopen received file locations.      |
+| **Remembered devices**<br>Skip the pairing code on future sends in the approved direction.        | **Safe file handling**<br>Receiver approval, overwrite protection and incomplete-file cleanup.   |
 | **Direct transfers**<br>Files go straight from the sender to the receiver, without a cloud relay. | **Persistent identity**<br>Devices keep the same ID across restarts and network address changes. |
-| **Streamed uploads**<br>Files are read in chunks instead of loading the entire file into memory. | **Signed Windows updates**<br>The installed app verifies update signatures before installation. |
+| **Streamed uploads**<br>Files are read in chunks instead of loading the entire file into memory.  | **Signed Windows updates**<br>The installed app verifies update signatures before installation.  |
 
 ## Getting started
 
 ### Supported platforms
 
-| Platform | Package | Runtime |
-| :--- | :--- | :--- |
-| Windows | NSIS installer | WebView2 |
-| Linux | Debian / AppImage | WebKitGTK 4.1, desktop portal, `xdg-open` |
-| macOS | App / DMG | Built-in WKWebView |
-| Android *(testing)* | ARM64 APK | Android 7.0+ with current System WebView |
+| Platform            | Package           | Runtime                                   |
+| :------------------ | :---------------- | :---------------------------------------- |
+| Windows             | NSIS installer    | WebView2                                  |
+| Linux               | Debian / AppImage | WebKitGTK 4.1, desktop portal, `xdg-open` |
+| macOS               | App / DMG         | Built-in WKWebView                        |
+| Android _(testing)_ | ARM64 APK         | Android 7.0+ with current System WebView  |
 
 Download [release builds](https://github.com/CoderZ90/p2p-light/releases) or read the [Airpeer 0.1.25 release notes](docs/release-notes/0.1.25.md). Desktop test packages are available from the **Desktop builds** GitHub Actions workflow. macOS builds are unsigned and unnotarized. Repository access may be required.
 
@@ -141,15 +142,15 @@ flowchart TD
 
 An announcement contains the device identity, display name, platform, protocol version and information needed to establish the transfer connection, including its certificate fingerprint and transfer port. Laptop peers can advertise their form factor with the optional `is_laptop` field. The source IP comes from the received datagram.
 
-| Discovery setting | Value |
-| :--- | :--- |
-| UDP port | `47731` |
-| IPv4 multicast group | `239.255.77.31` |
-| Announcement interval | 4 seconds |
-| Peer expiry | 16 seconds, checked on a 4-second sweep |
-| Maximum beacon size | 512 bytes |
-| Peer registry capacity | 256 |
-| UI snapshot interval | 2 seconds |
+| Discovery setting      | Value                                   |
+| :--------------------- | :-------------------------------------- |
+| UDP port               | `47731`                                 |
+| IPv4 multicast group   | `239.255.77.31`                         |
+| Announcement interval  | 4 seconds                               |
+| Peer expiry            | 16 seconds, checked on a 4-second sweep |
+| Maximum beacon size    | 512 bytes                               |
+| Peer registry capacity | 256                                     |
+| UI snapshot interval   | 2 seconds                               |
 
 The registry is keyed by device ID, so multicast and broadcast announcements do not create duplicate rows. If a laptop disconnects or closes the app, its entry eventually expires without needing an explicit goodbye packet.
 
@@ -183,6 +184,7 @@ For remembered devices, later sends use the saved high-entropy credential instea
 Once the connection is authenticated, the sender submits an offer with the filenames and sizes. The receiver can decline or approve the offer and choose a destination. An approved offer returns an upload ticket used for the file streams.
 
 <!-- readme-gen:start:architecture -->
+
 ```mermaid
 sequenceDiagram
     participant S as Sender
@@ -203,18 +205,19 @@ sequenceDiagram
         end
     end
 ```
+
 <!-- readme-gen:end:architecture -->
 
 The sender reads active files in 64 KiB chunks. The receiver writes the incoming stream to temporary files instead of buffering the whole upload in memory. Once the expected byte count matches, the file is committed without overwriting an existing file. Cancellation and failed uploads are handled with incomplete-file cleanup.
 
-| Transfer setting | Value |
-| :--- | :--- |
-| Files per batch | Up to 24 |
-| Concurrent file streams | Up to 3 |
-| Sender read chunk | 64 KiB |
-| Configured per-file limit | 1 TiB (not a tested throughput or size guarantee) |
-| Active batches per instance | One incoming and one outgoing |
-| Completed history | Up to 200 entries |
+| Transfer setting            | Value                                             |
+| :-------------------------- | :------------------------------------------------ |
+| Files per batch             | Up to 24                                          |
+| Concurrent file streams     | Up to 3                                           |
+| Sender read chunk           | 64 KiB                                            |
+| Configured per-file limit   | 1 TiB (not a tested throughput or size guarantee) |
+| Active batches per instance | One incoming and one outgoing                     |
+| Completed history           | Up to 200 entries                                 |
 
 The interface displays transfer progress, speed and estimated time remaining. Completed transfers appear in local history, where received file locations can be reopened. Android keeps received files in app storage until a copy is exported through History.
 
@@ -229,13 +232,13 @@ flowchart LR
 
 A router or hotspot can connect two devices locally even when it has no internet access. Airpeer sends its discovery packets and file data over that local connection. It does not upload the files to a remote server or depend on a cloud service to locate the receiver.
 
-| Network setup | Expected behavior |
-| :--- | :--- |
-| Same Wi-Fi, with or without internet | Supported if peers can reach each other |
-| Shared Ethernet LAN | Supported |
+| Network setup                            | Expected behavior                                  |
+| :--------------------------------------- | :------------------------------------------------- |
+| Same Wi-Fi, with or without internet     | Supported if peers can reach each other            |
+| Shared Ethernet LAN                      | Supported                                          |
 | Mobile hotspot with mobile data disabled | Possible if the hotspot permits peer communication |
-| Separate remote networks | Not supported by the current LAN protocol |
-| Bluetooth only / no local network | Not supported |
+| Separate remote networks                 | Not supported by the current LAN protocol          |
+| Bluetooth only / no local network        | Not supported                                      |
 
 Airpeer is not a multi-hop mesh network or a Wi-Fi Direct implementation. A working network path between the devices is still required. Guest Wi-Fi, client isolation and firewalls can block discovery or transfers.
 
@@ -307,37 +310,37 @@ The following sections are for anyone who wants to dig into the implementation o
 
 Each instance exposes an internal HTTPS API through Axum. These routes are part of the peer protocol, not a public cloud API.
 
-| Method | Route | Purpose |
-| :--- | :--- | :--- |
-| POST | `/v2/pair` | Pairing exchange |
-| POST | `/v2/offer` | Submit a file offer |
-| DELETE | `/v2/offer/{challenge}` | Cancel an offer |
-| PUT | `/v2/upload/{ticket}` | Single-file upload |
-| PUT | `/v2/upload/{ticket}/{index}` | Batch item upload |
-| GET | Upload routes | Retrieve transfer receipts |
+| Method | Route                         | Purpose                    |
+| :----- | :---------------------------- | :------------------------- |
+| POST   | `/v2/pair`                    | Pairing exchange           |
+| POST   | `/v2/offer`                   | Submit a file offer        |
+| DELETE | `/v2/offer/{challenge}`       | Cancel an offer            |
+| PUT    | `/v2/upload/{ticket}`         | Single-file upload         |
+| PUT    | `/v2/upload/{ticket}/{index}` | Batch item upload          |
+| GET    | Upload routes                 | Retrieve transfer receipts |
 
-| Source | Responsibility |
-| :--- | :--- |
-| `src/main.tsx` | React interface and native command invocation |
-| `src-tauri/src/identity.rs` | Persistent device ID |
-| `src-tauri/src/discovery/` | Discovery protocol, socket task and peer registry |
-| `src-tauri/src/transfer/mod.rs` | Transfer service and routing |
-| `src-tauri/src/transfer/pair.rs` | Pairing and credential exchange |
-| `src-tauri/src/transfer/tls.rs` | TLS identity and certificate pinning |
-| `scripts/release.ps1` | Local signed release builds |
+| Source                           | Responsibility                                    |
+| :------------------------------- | :------------------------------------------------ |
+| `src/main.tsx`                   | React interface and native command invocation     |
+| `src-tauri/src/identity.rs`      | Persistent device ID                              |
+| `src-tauri/src/discovery/`       | Discovery protocol, socket task and peer registry |
+| `src-tauri/src/transfer/mod.rs`  | Transfer service and routing                      |
+| `src-tauri/src/transfer/pair.rs` | Pairing and credential exchange                   |
+| `src-tauri/src/transfer/tls.rs`  | TLS identity and certificate pinning              |
+| `scripts/release.ps1`            | Local signed release builds                       |
 
 </details>
 
 <details>
 <summary><strong>Discovery protocol and peer lifecycle</strong></summary>
 
-| Component | Responsibility |
-| --- | --- |
+| Component                   | Responsibility                                                                                                                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src-tauri/src/identity.rs` | Creates a UUIDv4 on first launch in Tauri's per-user app-data directory. Atomic publication handles concurrent launches. A damaged identity file produces a visible error and remains available for recovery. |
-| `discovery/protocol.rs` | Encodes and validates the versioned JSON beacon. Rejects malformed, oversized, incompatible and self-originated announcements. |
-| `discovery/mod.rs` | Owns one UDP socket in a Tokio task, schedules heartbeats, receives datagrams and retries failed sockets after four seconds. |
-| `discovery/registry.rs` | Tracks up to 256 peers by UUID, with the observed source IP and a local monotonic timestamp. Repeated announcements update the same row even when its IP changes. |
-| Tauri and React | A read-only IPC command returns a consistent snapshot. The interface requests one every two seconds, after the previous request finishes. Packet handling stays independent of rendering. |
+| `discovery/protocol.rs`     | Encodes and validates the versioned JSON beacon. Rejects malformed, oversized, incompatible and self-originated announcements.                                                                                |
+| `discovery/mod.rs`          | Owns one UDP socket in a Tokio task, schedules heartbeats, receives datagrams and retries failed sockets after four seconds.                                                                                  |
+| `discovery/registry.rs`     | Tracks up to 256 peers by UUID, with the observed source IP and a local monotonic timestamp. Repeated announcements update the same row even when its IP changes.                                             |
+| Tauri and React             | A read-only IPC command returns a consistent snapshot. The interface requests one every two seconds, after the previous request finishes. Packet handling stays independent of rendering.                     |
 
 #### Network decisions
 
@@ -374,6 +377,7 @@ Install the signed x64 Windows setup package once. When you close the app, Airpe
 The Windows release workflow publishes a signed NSIS installer and a Tauri-compatible `latest.json` on app-code pushes to `main`. Add public release notes in `docs/release-notes/<version>.md` before publishing. Website-only changes do not trigger a release. Automatic downloads require the GitHub Releases feed to be publicly readable. Portable and older private-channel builds need a one-time installation of the new setup package.
 
 Configure the Actions secret `TAURI_SIGNING_PRIVATE_KEY` and variable `AIRMESH_UPDATER_PUBLIC_KEY` from the existing signing pair. A protected key also requires the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key outside the repository. To build a signed installer locally, run `./scripts/release.ps1 -Version 0.1.7 -Repository CoderZ90/p2p-light`. The script also accepts the existing key pair in the local AirMeshReleaseSigning folder. The updater public key and release signatures can be published; the signing private key and its password must stay secret.
+
 </details>
 
 ## Contributing

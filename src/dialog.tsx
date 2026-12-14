@@ -28,12 +28,26 @@ export function Dialog({
         closing.current = true;
         let exit: Animation | undefined;
         try {
-            if (dialog.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            if (
+                dialog.animate &&
+                !matchMedia('(prefers-reduced-motion: reduce)').matches
+            ) {
                 dialog.dataset.exiting = '';
-                exit = dialog.animate([
-                    { opacity: 1, transform: 'none' },
-                    { opacity: 0, transform: 'translateY(8px) scale(.96)', borderRadius: '42px' },
-                ], { duration: 150, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+                exit = dialog.animate(
+                    [
+                        { opacity: 1, transform: 'none' },
+                        {
+                            opacity: 0,
+                            transform: 'translateY(8px) scale(.96)',
+                            borderRadius: '42px',
+                        },
+                    ],
+                    {
+                        duration: 150,
+                        easing: 'cubic-bezier(.4, 0, 1, 1)',
+                        fill: 'forwards',
+                    },
+                );
                 await exit.finished.catch(() => {});
             }
             if (ref.current === dialog) await onDismiss();
@@ -58,23 +72,28 @@ export function Dialog({
             ref={ref}
             className="mesh-dialog"
             aria-labelledby={titleId}
-            onPointerDown={event => {
-                outsidePress.current = event.target === event.currentTarget &&
+            onPointerDown={(event) => {
+                outsidePress.current =
+                    event.target === event.currentTarget &&
                     outside(event.currentTarget, event.clientX, event.clientY);
             }}
-            onClickCapture={event => {
-                const clickedOutside = outsidePress.current && event.target === event.currentTarget &&
+            onClickCapture={(event) => {
+                const clickedOutside =
+                    outsidePress.current &&
+                    event.target === event.currentTarget &&
                     outside(event.currentTarget, event.clientX, event.clientY);
                 outsidePress.current = false;
-                const dismissButton = event.target instanceof Element &&
+                const dismissButton =
+                    event.target instanceof Element &&
                     event.target.closest('[data-dialog-dismiss]');
                 if (clickedOutside || dismissButton || closing.current) {
                     event.preventDefault();
                     event.stopPropagation();
-                    if ((clickedOutside && implicitDismiss) || dismissButton) void dismiss();
+                    if ((clickedOutside && implicitDismiss) || dismissButton)
+                        void dismiss();
                 }
             }}
-            onSubmitCapture={event => {
+            onSubmitCapture={(event) => {
                 if (closing.current) {
                     event.preventDefault();
                     event.stopPropagation();

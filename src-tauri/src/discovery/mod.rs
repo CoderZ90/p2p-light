@@ -1,5 +1,5 @@
-pub mod protocol;
 pub mod direct;
+pub mod protocol;
 mod registry;
 mod vpn;
 
@@ -151,7 +151,10 @@ impl State {
         if let Some((_, peer)) = self.direct.as_ref().filter(|(handle, _)| *handle == id) {
             return Some((local.clone(), peer.clone()));
         }
-        let peer = self.registry.find(id).filter(|peer| peer.has_transfer())
+        let peer = self
+            .registry
+            .find(id)
+            .filter(|peer| peer.has_transfer())
             .or_else(|| self.vpn_registry.find(id))?;
         let port = peer.device.transfer_port?;
         let fingerprint = peer.device.transfer_fingerprint.clone()?;
@@ -172,8 +175,11 @@ impl State {
         let mut vpn = self.vpn_registry.peers();
         let vpn_available = !vpn.is_empty();
         if vpn_available {
-            let lan_ids: BTreeSet<_> = peers.iter().filter(|peer| peer.has_transfer())
-                .map(|peer| peer.device.id).collect();
+            let lan_ids: BTreeSet<_> = peers
+                .iter()
+                .filter(|peer| peer.has_transfer())
+                .map(|peer| peer.device.id)
+                .collect();
             vpn.retain(|peer| !lan_ids.contains(&peer.device.id));
             let vpn_ids: BTreeSet<_> = vpn.iter().map(|peer| peer.device.id).collect();
             peers.retain(|peer| !vpn_ids.contains(&peer.device.id));
@@ -182,7 +188,11 @@ impl State {
         Snapshot {
             local: self.local.clone(),
             active: self.active || vpn_available,
-            error: if vpn_available { None } else { self.error.clone() },
+            error: if vpn_available {
+                None
+            } else {
+                self.error.clone()
+            },
             peers,
         }
     }
@@ -311,7 +321,10 @@ pub async fn run(shared: Shared, identity: Result<Device, String>) {
     };
     #[cfg(desktop)]
     tokio::spawn(vpn::discover(shared.clone(), local.id));
-    tokio::join!(direct::announce_by_ip(&beacon, shared.clone(), local.id), run_lan(&shared, &local, &beacon));
+    tokio::join!(
+        direct::announce_by_ip(&beacon, shared.clone(), local.id),
+        run_lan(&shared, &local, &beacon)
+    );
 }
 
 async fn run_lan(shared: &Shared, local: &Device, beacon: &[u8]) {

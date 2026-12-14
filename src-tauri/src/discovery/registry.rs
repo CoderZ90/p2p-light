@@ -26,7 +26,11 @@ impl Peer {
     }
 
     fn expiry(&self) -> Duration {
-        if self.via_vpn { VPN_EXPIRY } else { EXPIRY }
+        if self.via_vpn {
+            VPN_EXPIRY
+        } else {
+            EXPIRY
+        }
     }
 }
 
@@ -50,7 +54,17 @@ impl Registry {
 
     fn observe_peer(&mut self, device: Device, address: IpAddr, now: Instant, via_vpn: bool) {
         if self.0.len() < LIMIT || self.0.contains_key(&device.id) {
-            self.0.insert(device.id, (Peer { device, address, via_vpn }, now));
+            self.0.insert(
+                device.id,
+                (
+                    Peer {
+                        device,
+                        address,
+                        via_vpn,
+                    },
+                    now,
+                ),
+            );
         }
     }
 
@@ -60,7 +74,8 @@ impl Registry {
     }
 
     pub fn peers(&self) -> Vec<Peer> {
-        self.0.values()
+        self.0
+            .values()
             .filter(|(peer, seen)| seen.elapsed() < peer.expiry())
             .map(|(peer, _)| peer.clone())
             .collect()
