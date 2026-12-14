@@ -340,10 +340,26 @@ window.addEventListener('load', async () => {
         await waitFor(() => document.querySelector('button[aria-label="' + fileAction + ' for test updated (1).txt"]'));
         if (historyReads !== 2) throw new Error('A completed transfer should refresh cached History once');
 
+        button('Accent').click();
+        (await waitFor(() => button('Ocean'))).click();
+        await waitFor(() => document.documentElement.dataset.accent === 'ocean');
+        const logo = document.querySelector('.brand-mark');
+        const darkLogo = getComputedStyle(logo).backgroundColor;
+        const primaryColor = () => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+        const canvasColor = document.createElement('canvas').getContext('2d');
+        canvasColor.fillStyle = darkLogo;
+        const normalizedLogo = canvasColor.fillStyle;
+        canvasColor.fillStyle = primaryColor();
+        if (normalizedLogo !== canvasColor.fillStyle || !['#a9d4ff', '#22598a'].includes(normalizedLogo)) {
+            throw new Error('Logo did not use the Ocean accent');
+        }
+        button('Done').click();
+        await waitFor(() => !document.querySelector('dialog'));
         const currentTheme = document.documentElement.dataset.theme;
         const otherTheme = currentTheme === 'dark' ? 'Light theme' : 'Dark theme';
         document.querySelector('button[aria-label="' + otherTheme + '"]').click();
         await waitFor(() => document.documentElement.dataset.theme !== currentTheme);
+        if (getComputedStyle(logo).backgroundColor === darkLogo) throw new Error('Logo did not follow the theme');
         const previousTheme = currentTheme === 'dark' ? 'Dark theme' : 'Light theme';
         document.querySelector('button[aria-label="' + previousTheme + '"]').click();
         document.querySelector('button[aria-label="' + otherTheme + '"]').click();
