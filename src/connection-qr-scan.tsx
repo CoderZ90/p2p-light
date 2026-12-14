@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { connectionQrReader, isAirpeerQr } from './connection-qr';
 
 export function ConnectionQrScan({ onScan }: { onScan: (link: string) => void }) {
@@ -6,7 +7,6 @@ export function ConnectionQrScan({ onScan }: { onScan: (link: string) => void })
     const [status, setStatus] = useState('');
     const video = useRef<HTMLVideoElement>(null);
     const choose = useRef<HTMLInputElement>(null);
-    const capture = useRef<HTMLInputElement>(null);
     const accept = useRef(onScan);
     accept.current = onScan;
     const imageRequest = useRef(0);
@@ -82,6 +82,21 @@ export function ConnectionQrScan({ onScan }: { onScan: (link: string) => void })
         }
     }
 
+    async function fromCamera() {
+        const request = ++imageRequest.current;
+        setStatus('');
+        try {
+            const jpeg = await invoke<string | null>('capture_qr_photo');
+            if (!jpeg || request !== imageRequest.current) return;
+            const bytes = Uint8Array.from(atob(jpeg), character => character.charCodeAt(0));
+            await fromImage(new Blob([bytes], { type: 'image/jpeg' }));
+        } catch {
+            if (request === imageRequest.current) {
+                setStatus('Camera unavailable. Choose a QR image or paste the connection link.');
+            }
+        }
+    }
+
     function selected(event: React.ChangeEvent<HTMLInputElement>) {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
@@ -93,13 +108,12 @@ export function ConnectionQrScan({ onScan }: { onScan: (link: string) => void })
             <button type="button" className="transfer-button subtle" onClick={() => {
                 imageRequest.current++;
                 setStatus('');
-                if (/Android/i.test(navigator.userAgent)) capture.current?.click();
+                if (isTauri() && /Android/i.test(navigator.userAgent)) void fromCamera();
                 else setCamera(!camera);
             }}>{camera ? 'Stop camera' : 'Scan with camera'}</button>
             <button type="button" className="transfer-button subtle" onClick={() => choose.current?.click()}>Choose QR image</button>
         </div>
         <input ref={choose} type="file" accept="image/*" hidden onChange={selected} />
-        <input ref={capture} type="file" accept="image/*" capture="environment" hidden onChange={selected} />
         {camera && <video ref={video} muted playsInline aria-label="QR scanner camera preview" />}
         {status && <p role="status">{status}</p>}
     </div>;
