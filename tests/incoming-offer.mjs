@@ -246,6 +246,16 @@ window.addEventListener('load', async () => {
         const qr = await waitFor(() => document.querySelector('.connection-qr img'));
         (await waitFor(() => button('Scan QR code'))).click();
         const picker = await waitFor(() => document.querySelector('.qr-scan input[type=file]'));
+        if (android) {
+            let pickerClicks = 0;
+            picker.addEventListener('click', () => pickerClicks++);
+            button('Scan with camera').click();
+            await waitFor(() => cameraCalls === 1 && !button('Scan with camera').disabled);
+            if (pickerClicks || document.querySelector('.qr-scan input[capture]')) {
+                throw new Error('Camera scan opened the image picker');
+            }
+            if (!document.querySelector('.qr-scan')) throw new Error('Cancel closed the QR scanner');
+        }
         const image = await fetch(qr.src).then(response => response.blob());
         const qrFiles = new DataTransfer();
         qrFiles.items.add(new File([image], 'airpeer.gif', { type: 'image/gif' }));
