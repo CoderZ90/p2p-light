@@ -1,6 +1,6 @@
 {
     "productName": "Airpeer",
-    "version": "0.1.25",
+    "version": "0.1.27",
     "identifier": "local.airmesh.desktop",
     "build": {
         "beforeDevCommand": "bun run dev",
