@@ -6,37 +6,72 @@ import { Route, ArrowUpRight } from 'lucide-react';
 
 <Showcase
     title="Technical details"
-    description="Follow a file transfer from local discovery through authenticated encryption to save confirmation."
+    description="See how Airpeer finds devices, protects files in transit, and confirms they arrived."
 >
-    <section class="protocol-layout">
+    <section class="protocol-layout" aria-label="Transfer walkthrough">
         <div class="page-head">
             <Route />
             <h1>Inside a transfer.</h1>
-            <p>Select a stage to follow a file from discovery to disk.</p>
+            <p>Select a stage to see what the sender and receiver exchange.</p>
         </div>
         <ProtocolDiagram />
     </section>
     <section class="essay">
-        <h2>What the network can see.</h2>
-        <div>
-            <p>
-                Discovery exposes device names, addresses, and certificate
-                fingerprints on the LAN. TLS protects file names and contents
-                during transfer.
-            </p>
-            <p>Traffic timing and volume remain observable.</p>
-        </div>
+        <h2>Where files travel.</h2>
+        <ul>
+            <li>Files go directly between devices. Airpeer uses no cloud storage or relay.</li>
+            <li>A local wireless network, Ethernet, or Android USB tethering can connect your devices without internet access.</li>
+            <li>Airpeer can find some peers over Tailscale and WireGuard. If discovery fails, try the receiver’s VPN address.</li>
+        </ul>
     </section>
     <section class="essay">
-        <h2>After pairing.</h2>
+        <h2>What others can see.</h2>
+        <ul>
+            <li>Nearby devices can see discovery announcements, including your device name, network address, and certificate fingerprint.</li>
+            <li>TLS encrypts file names and contents in transit. Other devices on the network can still see when data moves and roughly how much is sent.</li>
+        </ul>
+    </section>
+    <section class="essay">
+        <h2>What Airpeer remembers.</h2>
         <div>
-            <p>
-                Remembered peers can skip the code in the approved direction.
-                The receiver still approves each offer.
-            </p>
+            <ul>
+                <li>A saved pairing skips the code in the direction you approved. If the saved certificate changes, Airpeer blocks the transfer.</li>
+                <li>You can remove a saved pairing from <b>Paired devices</b>.</li>
+                <li>Transfer history stays on each device.</li>
+            </ul>
             <a class="text-link" href="/docs/#pair">
                 First transfer guide <ArrowUpRight />
             </a>
         </div>
     </section>
 </Showcase>
+
+<style>
+    .essay ul {
+        margin: 0;
+        padding-inline-start: 1.2em;
+        color: var(--muted);
+    }
+    .essay li + li {
+        margin-top: 0.65em;
+    }
+    .essay li::marker {
+        color: var(--primary);
+    }
+    .essay .text-link {
+        margin-top: 1.25rem;
+    }
+    @media (max-width: 700px) {
+        h1 {
+            font-size: clamp(2.5rem, 10vw, 3.5rem);
+            line-height: 1.05;
+        }
+        h2 {
+            font-size: clamp(1.9rem, 7vw, 2.6rem);
+            line-height: 1.1;
+        }
+        .essay {
+            gap: 1rem;
+        }
+    }
+</style>

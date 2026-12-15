@@ -445,15 +445,15 @@ ol {
   margin: 32px 0 0;
   padding: 0;
 }
-li {
+ol > li {
   position: relative;
   padding-left: 44px;
   counter-increment: step;
 }
-li + li {
+ol > li + li {
   margin-top: 20px;
 }
-li::before {
+ol > li::before {
   content: counter(step);
   position: absolute;
   left: 0;
@@ -467,7 +467,7 @@ li::before {
   font-size: 14px;
   font-weight: 650;
 }
-li p {
+ol > li p {
   margin: 4px 0 0;
 }
 .preview {
@@ -772,28 +772,29 @@ summary:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
-.stage-number {
-  font-variant-numeric: tabular-nums;
-  font-size: 14px;
-}
 .wire {
   flex: 1;
   justify-content: end;
   font-size: 14px;
 }
-.wire::before {
-  content: '';
+.wire-track {
   flex: 1;
-  border-top: 1px dashed var(--outline);
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  background: linear-gradient(var(--outline), var(--outline)) center / 100% 1px no-repeat;
 }
 .wire svg {
   width: 18px;
   flex-shrink: 0;
 }
+.protocol-details {
+  display: grid;
+}
 .protocol-detail {
-  display: none;
+  grid-area: 1 / 1;
+  visibility: hidden;
   align-items: flex-start;
-  min-height: 144px;
   padding-top: 24px;
 }
 .protocol-detail > svg {
@@ -805,15 +806,23 @@ summary:focus-visible {
   margin: 0;
   line-height: 1.2;
 }
-.protocol-detail p {
+.protocol-detail ul {
   margin: 8px 0 0;
+  padding-inline-start: 1.2em;
+  color: var(--muted);
+}
+.protocol-detail li + li {
+  margin-top: 0.4em;
+}
+.protocol-detail li::marker {
+  color: var(--primary);
 }
 .protocol:has(#stage-0:checked) #protocol-detail-0,
 .protocol:has(#stage-1:checked) #protocol-detail-1,
 .protocol:has(#stage-2:checked) #protocol-detail-2,
 .protocol:has(#stage-3:checked) #protocol-detail-3,
 .protocol:has(#stage-4:checked) #protocol-detail-4 {
-  display: flex;
+  visibility: visible;
 }
 @view-transition {
   navigation: auto;
@@ -845,8 +854,7 @@ summary:focus-visible {
     }
   }
   .arrived,
-  details[open] > p,
-  .protocol-detail {
+  details[open] > p {
     animation: settle 500ms var(--spring);
   }
   @keyframes settle {
@@ -882,8 +890,7 @@ summary:focus-visible {
       stroke-dashoffset: 0;
     }
   }
-  .arrived .signal svg,
-  .exchange input:checked + label svg {
+  .arrived .signal svg {
     animation: signal-in 520ms var(--spring);
   }
   @keyframes signal-in {
@@ -894,6 +901,33 @@ summary:focus-visible {
   }
   .arrived .receipt {
     animation: settle 500ms var(--spring) 700ms backwards;
+  }
+  .exchange input:checked + label .wire-track::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle closest-side, currentColor 75%, transparent 100%) center no-repeat;
+    animation: wire-signal 320ms ease-in-out both;
+  }
+  .exchange input:checked + label [data-flow='to-sender']::after {
+    animation-direction: reverse;
+  }
+  .exchange input:checked + label [data-flow='round-trip']::after {
+    animation-direction: alternate;
+    animation-iteration-count: 2;
+  }
+  @keyframes wire-signal {
+    from {
+      transform: translateX(-50%);
+      opacity: 0;
+    }
+    15%, 85% {
+      opacity: 1;
+    }
+    to {
+      transform: translateX(50%);
+      opacity: 0;
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {

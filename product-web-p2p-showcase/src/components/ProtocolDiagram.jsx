@@ -17,40 +17,59 @@ const stages = [
         wire: 'UDP beacon',
         icon: Radio,
         direction: ArrowLeft,
+        flow: 'to-sender',
         title: 'Find the receiver',
-        detail: 'Devices announce their presence using UDP multicast and subnet broadcast. The sender discovers the receiver on the LAN.',
+        points: [
+            'Airpeer uses UDP multicast and broadcast to find nearby devices.',
+            'Use an IP address or scan a connection QR code if the receiver does not appear.',
+        ],
     },
     {
         name: 'Pair',
-        wire: 'TLS + SPAKE2',
+        wire: 'Code check',
         icon: KeyRound,
         direction: ArrowLeftRight,
+        flow: 'round-trip',
         title: 'Verify the peer',
-        detail: 'The sender opens a pinned TLS 1.3 connection. On first pairing, both devices prove they know the same six-digit credential using SPAKE2.',
+        points: [
+            'The sender checks the receiver’s certificate before opening an encrypted connection.',
+            'On the first transfer, SPAKE2 lets both devices verify the same six digit code without sending the code itself.',
+        ],
     },
     {
         name: 'Approve',
-        wire: 'Offer and ticket',
+        wire: 'File offer',
         icon: FileCheck,
         direction: ArrowLeftRight,
+        flow: 'round-trip',
         title: 'Ask before sending',
-        detail: 'The sender offers the files inside the encrypted connection. When the receiver approves, it returns an upload ticket to authorize the transfer.',
+        points: [
+            'The sender shares the file names and sizes before uploading their contents.',
+            'The receiver must accept the offer, even if the devices are already paired.',
+        ],
     },
     {
         name: 'Transfer',
-        wire: 'Encrypted streams',
+        wire: 'File data',
         icon: Files,
         direction: ArrowRight,
         title: 'Stream the files',
-        detail: 'A batch can contain up to 24 files. Airpeer sends up to three files concurrently while reporting progress, speed, and estimated time remaining.',
+        points: [
+            'Airpeer streams files over TLS 1.3 in batches of up to 24, with up to three files moving at once.',
+            'If a paired transfer reconnects in time, it can continue from the last verified chunk.',
+        ],
     },
     {
         name: 'Confirm',
         wire: 'Save confirmation',
         icon: CheckCheck,
         direction: ArrowLeft,
+        flow: 'to-sender',
         title: 'Confirm the save',
-        detail: 'After saving the data, the receiver confirms completion to the sender. The completed transfer appears in local history.',
+        points: [
+            'The receiver confirms which files it saved.',
+            'If the reply gets lost, the sender can ask the receiver for a recent receipt.',
+        ],
     },
 ];
 
@@ -69,7 +88,7 @@ export default function ProtocolDiagram() {
                 </span>
             </div>
             <div className="sequence">
-                {stages.map(({ name, wire, direction: Direction }, i) => (
+                {stages.map(({ name, wire, flow, direction: Direction }, i) => (
                     <div className="exchange" key={name}>
                         <input
                             type="radio"
@@ -79,9 +98,13 @@ export default function ProtocolDiagram() {
                             aria-controls={'protocol-detail-' + i}
                         />
                         <label htmlFor={'stage-' + i}>
-                            <span className="stage-number">{i + 1}</span>
                             <b>{name}</b>
                             <span className="wire">
+                                <span
+                                    className="wire-track"
+                                    data-flow={flow}
+                                    aria-hidden="true"
+                                />
                                 <span>{wire}</span>
                                 <Direction />
                             </span>
@@ -89,19 +112,25 @@ export default function ProtocolDiagram() {
                     </div>
                 ))}
             </div>
-            {stages.map(({ name, title, detail, icon: Icon }, i) => (
-                <div
-                    className="protocol-detail"
-                    key={name}
-                    id={'protocol-detail-' + i}
-                >
-                    <Icon />
-                    <div>
-                        <h3>{title}</h3>
-                        <p>{detail}</p>
+            <div className="protocol-details">
+                {stages.map(({ name, title, points, icon: Icon }, i) => (
+                    <div
+                        className="protocol-detail"
+                        key={name}
+                        id={'protocol-detail-' + i}
+                    >
+                        <Icon />
+                        <div>
+                            <h3>{title}</h3>
+                            <ul>
+                                {points.map((point) => (
+                                    <li key={point}>{point}</li>
+                                ))}
+                            </ul>
+                        </div>
                     </div>
-                </div>
-            ))}
+                ))}
+            </div>
         </fieldset>
     );
 }
