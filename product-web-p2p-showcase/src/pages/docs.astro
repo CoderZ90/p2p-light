@@ -33,6 +33,7 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
             <a href="#android-batch-export">Save a received batch on Android</a>
             <a href="#receive-sound">Receive sound</a>
             <a href="#performance">Performance and motion</a>
+            <a href="#windows-updates">Windows updates on close</a>
             <a href="#help">Troubleshooting</a>
         </aside>
         <article>
@@ -479,6 +480,27 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     animated tab control. Click outside a settings dialog or
                     press Escape to dismiss it when no action is in progress.
                     Airpeer follows your system’s reduced-motion preference.
+                </p>
+            </section>
+            <section id="windows-updates">
+                <h2>Windows updates on close</h2>
+                <p>
+                    On Windows, Airpeer checks for updates when you close the
+                    app with no transfer in progress. Starting in 0.1.28, the
+                    check can take up to 12 seconds on a slow connection.
+                    If you’re up to date, Airpeer closes automatically.
+                </p>
+                <p>
+                    If an update is available, choose <b>Close and update</b>
+                    to download and install it, or <b>Skip and close</b> to
+                    keep your current version.
+                </p>
+                <p>
+                    If the check fails or times out, check your internet
+                    connection and select <b>Try again</b> to repeat the check
+                    without reopening Airpeer. You can also choose
+                    <b>Close without updating</b> while the check runs or
+                    after it fails.
                 </p>
             </section>
             <section id="help">
