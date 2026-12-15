@@ -11,14 +11,11 @@ pub struct PendingUpdate(Mutex<Option<Update>>);
 #[tauri::command]
 pub async fn check_update(
     app: AppHandle,
-    window: tauri::WebviewWindow,
     pending: State<'_, PendingUpdate>,
 ) -> Result<Option<String>, String> {
     if !app.config().plugins.0.contains_key("updater") {
         return Ok(None);
     }
-    // The close handler destroys the window on an empty feed, timeout, or error.
-    window.hide().map_err(|e| e.to_string())?;
     let mut pending = pending.0.lock().await;
     *pending = None;
     let updater = app
@@ -27,7 +24,8 @@ pub async fn check_update(
         .restart_after_install(false)
         .build()
         .map_err(|e| e.to_string())?;
-    let Some(update) = tokio::time::timeout(Duration::from_secs(3), updater.check())
+    // Allow the feed request to follow GitHub redirects on slower connections.
+    let Some(update) = tokio::time::timeout(Duration::from_secs(12), updater.check())
         .await
         .map_err(|_| "Update check timed out")?
         .map_err(|e| e.to_string())?
@@ -36,8 +34,6 @@ pub async fn check_update(
     };
     let version = update.version.clone();
     *pending = Some(update);
-    window.show().map_err(|e| e.to_string())?;
-    let _ = window.set_focus();
     Ok(Some(version))
 }
 
