@@ -30,6 +30,10 @@ let savedBatch;
 let peerFingerprint = 'fixture';
 const sampleConnection = 'airpeer://192.168.1.42:55123/12345678-abcd-4abc-8abc-123456789012/1234567890abcdef1234567890abcdef';
 const callbacks = new Map();
+let closeListener;
+let updateCheck;
+let updateChecks = 0;
+let windowDestroys = 0;
 let tabCapture;
 const startTransition = document.startViewTransition?.bind(document);
 if (startTransition) {
@@ -55,6 +59,12 @@ window.__TAURI_INTERNALS__ = {
         return id;
     },
     async invoke(command, args) {
+        if (command === 'plugin:event|listen' && args.event === 'tauri://close-requested') closeListener = args.handler;
+        if (command === 'plugin:window|destroy') windowDestroys++;
+        if (command === 'check_update' && !/Android/i.test(navigator.userAgent)) {
+            updateChecks++;
+            return new Promise((resolve, reject) => { updateCheck = { resolve, reject }; });
+        }
         if (command === 'transfer_snapshot') {
             return { code: null, error: null, offer, receiving: null, sending: null,
                 notice: null, history_revision: historyRevision };
@@ -366,6 +376,22 @@ window.addEventListener('load', async () => {
         await delay(550);
         await waitFor(() => document.querySelector('button[aria-label="' + otherTheme + '"][aria-pressed="true"]'));
         if (android && document.documentElement.clientWidth !== 390) throw new Error('Android layout did not use the mobile viewport');
+        if (!android) {
+            if (updateChecks !== 0) throw new Error('Desktop checked for updates before close');
+            const close = await waitFor(() => callbacks.get(closeListener));
+            close({ event: 'tauri://close-requested', id: 1 });
+            await waitFor(() => button('Close without updating'));
+            close({ event: 'tauri://close-requested', id: 1 });
+            if (updateChecks !== 1 || windowDestroys !== 0) throw new Error('Repeated close interrupted the update check');
+            updateCheck.reject(new Error('Update check timed out'));
+            (await waitFor(() => button('Try again'))).click();
+            if (updateChecks !== 2) throw new Error('Retry did not check the updater again');
+            updateCheck.resolve('0.1.27');
+            await waitFor(() => button('Close and update'));
+            if (windowDestroys !== 0) throw new Error('Airpeer closed before showing the update');
+            button('Skip and close').click();
+            await waitFor(() => windowDestroys === 1);
+        }
         document.documentElement.dataset.test = 'pass';
     } catch (error) {
         document.documentElement.dataset.test = String(error);
