@@ -259,6 +259,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn resend_preserves_receiver_identity_without_exposing_saved_sources() {
+        let directory = tempfile::tempdir().unwrap();
+        let group = Uuid::new_v4();
+        let peer = Uuid::new_v4();
+        let make_sent = |name: &str, peer_id| {
+            let mut entry = Entry::new(name.into(), 1, "A".into(), "B".into(), Direction::Sent)
+                .with_transfer(group);
+            entry.source = Some(SentSource {
+                peer_id,
+                fingerprint: "original".into(),
+                path: directory.path().join(name),
+            });
+            entry
+        };
+        let first = make_sent("first.txt", peer);
+        let id = first.id;
+        let mut history = History::load(directory.path());
+        history.record_all(vec![first, make_sent("second.txt", peer), make_sent("other.txt", Uuid::new_v4())]);
+        let history = History::load(directory.path());
+        let (_, one) = history.resend(id, false).unwrap();
+        assert_eq!(one, vec![directory.path().join("first.txt")]);
+        let (_, batch) = history.resend(id, true).unwrap();
+        assert_eq!(batch.len(), 2);
+        assert!(batch.contains(&directory.path().join("second.txt")));
+        for row in serde_json::to_value(history.rows()).unwrap().as_array().unwrap() {
+            assert_eq!(row["can_resend"], true);
+            assert!(row.get("source").is_none());
+        }
+    }
+
+    #[test]
     fn batch_export_only_resolves_receives_for_that_batch() {
         let dir = tempfile::tempdir().unwrap();
         let batch = Uuid::new_v4();

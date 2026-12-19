@@ -28,3 +28,24 @@ pub(super) fn clear(config: &Path) -> io::Result<()> {
         result => result,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remembers_replaces_and_forgets_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("receive-folder.json");
+        let first = dir.path().join("first");
+        let second = dir.path().join("second");
+        assert_eq!(load(&config).unwrap(), None);
+        save(&config, &first).unwrap();
+        assert_eq!(load(&config).unwrap(), Some(first));
+        save(&config, &second).unwrap();
+        assert_eq!(load(&config).unwrap(), Some(second));
+        clear(&config).unwrap();
+        clear(&config).unwrap();
+        assert_eq!(load(&config).unwrap(), None);
+    }
+}

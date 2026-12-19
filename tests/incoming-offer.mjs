@@ -24,6 +24,8 @@ let sendCalls = 0;
 let batchDrafts;
 let openedHistory;
 let checkedLink;
+let receiveFolder = null;
+let resendRequest;
 let cameraCalls = 0;
 let capturedJpeg = null;
 let savedBatch;
@@ -92,6 +94,13 @@ window.__TAURI_INTERNALS__ = {
             offer = null;
             return true;
         }
+        if (command === 'saved_receive_folder') return receiveFolder;
+        if (command === 'forget_receive_folder') receiveFolder = null;
+        if (command === 'stage_history_send') {
+            resendRequest = args;
+            return { id: 'vpn-peer', name: 'VPN laptop', transfer_batch: true, missing: 1,
+                files: [{ id: 'resend-draft', filename: 'report.txt', size: 2 }] };
+        }
         if (command === 'transfer_history') {
             historyReads++;
             return { entries: [{
@@ -103,7 +112,10 @@ window.__TAURI_INTERNALS__ = {
                 id, batch_id: 'received-batch', filename: id + '.txt', saved_filename: id + '.txt',
                 saved_directory: 'fixture', size: 1, from: 'Another device', to: 'This device',
                 direction: 'received', timestamp: 0,
-            }))], error: null };
+            })), {
+                id: 'sent-report', filename: 'report.txt', size: 2, from: 'This device', to: 'VPN laptop',
+                direction: 'sent', timestamp: 0, can_resend: true,
+            }], error: null };
         }
         if (command === 'paired_devices') return [{ id: 'vpn-peer', name: 'VPN laptop', send: true, receive: false, fingerprint: 'fixture' }];
         if (command === 'export_received_batch') {
@@ -188,7 +200,7 @@ window.addEventListener('load', async () => {
             id: 'keep-both', sender: 'Another device', filename: 'test.txt', size: 1,
             files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false,
         };
-        const choices = await waitFor(() => document.querySelector('.duplicate-policy'));
+        const choices = await waitFor(() => document.querySelector('.duplicate-policy:not(.receive-folder)'));
         const radios = [...choices.querySelectorAll('input[type=radio]')];
         if (radios.length !== (android ? 2 : 3)) throw new Error('Duplicate policies are missing');
         const [keep, skip] = radios.slice(-2);
@@ -201,11 +213,24 @@ window.addEventListener('load', async () => {
         await waitFor(() => !document.querySelector('#incoming-title'));
         offer = { id: 'remembered-duplicate', sender: 'Another device', filename: 'test.txt', size: 1,
             files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false };
-        const remembered = await waitFor(() => document.querySelector('.duplicate-policy'));
+        const remembered = await waitFor(() => document.querySelector('.duplicate-policy:not(.receive-folder)'));
         if (remembered.querySelector('input[type=radio]:checked') !== [...remembered.querySelectorAll('input[type=radio]')].at(-1) ||
             !remembered.querySelector('input[type=checkbox]').checked) throw new Error('Duplicate handling was not preselected');
         (await waitFor(() => button('Decline'))).click();
         await waitFor(() => !document.querySelector('#incoming-title'));
+        if (!android) {
+            receiveFolder = '/fixture/inbox';
+            offer = { id: 'saved-folder', sender: 'Another device', filename: 'test.txt', size: 1,
+                files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false };
+            (await waitFor(() => button('Accept and save here'))).click();
+            await waitFor(() => accepted?.offerId === 'saved-folder' && !document.querySelector('#incoming-title'));
+            if (!accepted.useSavedFolder || accepted.rememberFolder) throw new Error('Remembered folder was not used');
+            offer = { id: 'override-folder', sender: 'Another device', filename: 'test.txt', size: 1,
+                files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false };
+            (await waitFor(() => button('Choose another location'))).click();
+            await waitFor(() => accepted?.offerId === 'override-folder' && !document.querySelector('#incoming-title'));
+            if (accepted.useSavedFolder || accepted.rememberFolder) throw new Error('Folder override did not stay one-time');
+        }
         const vpnPeer = await waitFor(() => document.querySelector('button[aria-label="Send to VPN laptop"]'));
         if (!vpnPeer.closest('li').querySelector('.platform').textContent.includes('VPN') ||
             !button('Direct connection')) throw new Error('VPN peers or the manual fallback are missing');
@@ -329,6 +354,17 @@ window.addEventListener('load', async () => {
             throw new Error('Android batch export appeared on desktop');
         }
         if (tabCapture && await tabCapture !== 'none') throw new Error('Tab navigation still captures the whole window');
+        if (!android) {
+            const beforeResend = sendCalls;
+            (await waitFor(() => button('Send again'))).click();
+            await waitFor(() => document.querySelector('.preview-heading')?.textContent.includes('report.txt'));
+            if (resendRequest?.historyId !== 'sent-report' || resendRequest.batch ||
+                sendCalls !== beforeResend) throw new Error('Resend failed to stage for review');
+            button('Cancel').click();
+            await waitFor(() => !document.querySelector('#send-title'));
+        } else if (button('Send again')) {
+            throw new Error('Desktop resend appeared on Android');
+        }
         const direction = document.querySelector('.history-filters select');
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, '(1)');
         search.dispatchEvent(new Event('input', { bubbles: true }));
