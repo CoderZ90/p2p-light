@@ -256,7 +256,20 @@ export function IncomingOffer({
     const [duplicates, setDuplicates] = useState<DuplicateChoice>(preferred ?? (isAndroid ? 'keep' : 'choose'));
     const [rememberDuplicates, setRememberDuplicates] = useState(Boolean(preferred));
 
-    async function decide(accept: boolean) {
+    const [receiveFolder, setReceiveFolder] = useState<string | null>(null);
+    const [rememberFolder, setRememberFolder] = useState(false);
+
+    useEffect(() => {
+        if (isAndroid) return;
+        let active = true;
+        void invoke<string | null>('saved_receive_folder').then(
+            folder => { if (active) setReceiveFolder(folder); },
+            () => undefined,
+        );
+        return () => { active = false; };
+    }, []);
+
+    async function decide(accept: boolean, useSavedFolder = false) {
         if (action) return;
         setAction(accept ? 'accept' : 'decline');
         setFailure('');
@@ -267,7 +280,11 @@ export function IncomingOffer({
                     accept,
                     remember: accept && remember,
                     skipIdentical: accept && duplicates === 'skip',
-                    ...(!isAndroid && { keepBoth: accept && duplicates === 'keep' }),
+                    ...(!isAndroid && {
+                        keepBoth: accept && duplicates === 'keep',
+                        useSavedFolder: accept && useSavedFolder,
+                        rememberFolder: accept && !useSavedFolder && rememberFolder,
+                    }),
                 })
             ) {
                 if (accept) {
@@ -357,11 +374,11 @@ export function IncomingOffer({
                     type="button"
                     className="transfer-button"
                     disabled={action !== null}
-                    onClick={() => void decide(true)}
+                    onClick={() => void decide(true, Boolean(receiveFolder))}
                 >
                     {action === 'accept'
                         ? 'Choosing location…'
-                        : isAndroid ? 'Accept' : multiple || duplicates !== 'choose' ? 'Accept and choose folder' : 'Accept and save'}
+                        : isAndroid ? 'Accept' : receiveFolder ? 'Accept and save here' : multiple || duplicates !== 'choose' ? 'Accept and choose folder' : 'Accept and save'}
                 </button>
             </div>
         </Dialog>
