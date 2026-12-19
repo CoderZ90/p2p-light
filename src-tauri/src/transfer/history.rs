@@ -159,6 +159,26 @@ impl History {
         })
     }
 
+    #[cfg(any(desktop, test))]
+    pub(super) fn resend(&self, id: Uuid, batch: bool) -> Option<(SentSource, Vec<PathBuf>)> {
+        let entry = self.entries.iter().find(|entry| entry.id == id)?;
+        if !matches!(entry.direction, Direction::Sent) {
+            return None;
+        }
+        let receiver = entry.source.as_ref()?;
+        let group = entry.batch_id.filter(|_| batch);
+        let paths = self.entries.iter()
+            .filter(|item| item.id == id || group.is_some_and(|group| item.batch_id == Some(group)))
+            .filter(|item| matches!(item.direction, Direction::Sent))
+            .filter_map(|item| item.source.as_ref())
+            .filter(|source| source.peer_id == receiver.peer_id && source.fingerprint == receiver.fingerprint)
+            .filter(|source| source.path.is_absolute())
+            .take(super::MAX_FILES)
+            .map(|source| source.path.clone())
+            .collect();
+        Some((receiver.clone(), paths))
+    }
+
     #[cfg(desktop)]
     pub fn last_saved_directory(&self) -> Option<PathBuf> {
         self.entries.iter().find_map(|entry| entry.saved_directory.clone())
