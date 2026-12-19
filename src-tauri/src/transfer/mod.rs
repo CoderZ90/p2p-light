@@ -224,7 +224,7 @@ impl Notice {
 
 #[derive(Serialize)]
 pub struct HistorySnapshot {
-    entries: Vec<history::Entry>,
+    entries: Vec<history::HistoryRow>,
     error: Option<String>,
 }
 
@@ -407,7 +407,7 @@ impl Transfers {
     pub fn history(&self) -> HistorySnapshot {
         let state = self.0.lock().unwrap();
         HistorySnapshot {
-            entries: state.history.entries(),
+            entries: state.history.rows(),
             error: state.history.error.clone(),
         }
     }

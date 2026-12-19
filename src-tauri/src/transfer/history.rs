@@ -85,6 +85,13 @@ impl Entry {
     }
 }
 
+#[derive(Serialize)]
+pub(super) struct HistoryRow {
+    #[serde(flatten)]
+    entry: Entry,
+    can_resend: bool,
+}
+
 #[derive(Default)]
 pub(super) struct History {
     entries: Vec<Entry>,
@@ -125,8 +132,16 @@ impl History {
         history
     }
 
-    pub fn entries(&self) -> Vec<Entry> {
+    #[cfg(test)]
+    pub(super) fn entries(&self) -> Vec<Entry> {
         self.entries.clone()
+    }
+
+    pub fn rows(&self) -> Vec<HistoryRow> {
+        self.entries.iter().cloned().map(|mut entry| {
+            let can_resend = entry.source.take().is_some() && matches!(entry.direction, Direction::Sent);
+            HistoryRow { entry, can_resend }
+        }).collect()
     }
 
     pub(super) fn previous_receive(&self, root: &Path, filename: &str, size: u64) -> Option<PathBuf> {

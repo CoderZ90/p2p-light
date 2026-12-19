@@ -1189,7 +1189,7 @@ mod tests {
             );
         }
         let received = history::History::load(destination.path()).entries();
-        let sent = sender.history().entries;
+        let sent = sender.0.lock().unwrap().history.entries();
         assert_eq!(received.len(), names.len());
         assert_eq!(sent.len(), names.len());
         let received_id = received[0].batch_id.unwrap();
