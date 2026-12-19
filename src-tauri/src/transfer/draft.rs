@@ -69,6 +69,11 @@ impl Draft {
         self
     }
 
+    #[cfg(desktop)]
+    pub(super) fn source_path(&self) -> Option<PathBuf> {
+        (self.path.is_absolute() && self.path.to_str().is_some()).then(|| self.path.clone())
+    }
+
     pub async fn preview(&self) -> Result<Preview, String> {
         let extension = self
             .path

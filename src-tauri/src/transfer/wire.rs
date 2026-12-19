@@ -839,6 +839,14 @@ pub async fn send(
                 history::Direction::Sent,
             )
             .with_transfer(job.status.id);
+            #[cfg(desktop)]
+            if let Some(path) = draft.source_path() {
+                entry.source = Some(history::SentSource {
+                    peer_id: peer.id,
+                    fingerprint: peer.fingerprint.clone(),
+                    path,
+                });
+            }
             entry.already_present = *outcome == FileOutcome::Skipped;
             entry
         })
