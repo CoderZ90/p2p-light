@@ -175,6 +175,48 @@ async fn choose_file(
 }
 
 #[cfg(desktop)]
+#[derive(serde::Serialize)]
+struct ResendDraft {
+    id: Uuid,
+    name: String,
+    transfer_batch: bool,
+    files: Vec<Preview>,
+    missing: usize,
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn stage_history_send(
+    discovery: tauri::State<'_, Shared>,
+    outgoing: tauri::State<'_, Outgoing>,
+    transfers: tauri::State<'_, Transfers>,
+    history_id: Uuid,
+    batch: bool,
+) -> Result<ResendDraft, String> {
+    let (id, fingerprint, paths) = transfers.resend_sources(history_id, batch)
+        .ok_or("The original files are unavailable in history.")?;
+    let (_, peer) = discovery.lock().await.transfer_destination(id)
+        .ok_or("The original receiving device is offline. Open Airpeer there and try again.")?;
+    if fingerprint != peer.fingerprint {
+        return Err("The receiver’s identity changed. Select the device again from Nearby devices.".into());
+    }
+    let mut available = Vec::with_capacity(paths.len());
+    let mut missing = 0;
+    for path in paths {
+        if tokio::fs::metadata(&path).await.is_ok_and(|item| item.is_file()) {
+            available.push(path);
+        } else {
+            missing += 1;
+        }
+    }
+    if available.is_empty() {
+        return Err("The original files were moved, deleted, or are unavailable.".into());
+    }
+    let files = stage_files(&discovery, &outgoing, id, None, available).await?;
+    Ok(ResendDraft { id, name: peer.name, transfer_batch: peer.supports_batch, files, missing })
+}
+
+#[cfg(desktop)]
 #[tauri::command]
 async fn stage_dropped_files(
     discovery: tauri::State<'_, Shared>,
@@ -634,6 +676,8 @@ pub fn run() {
             explorer::stage_explorer_files,
             #[cfg(desktop)]
             stage_dropped_files,
+            #[cfg(desktop)]
+            stage_history_send,
             file_preview,
             #[cfg(desktop)]
             open_saved_folder,

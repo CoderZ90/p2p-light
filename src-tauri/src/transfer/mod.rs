@@ -413,6 +413,12 @@ impl Transfers {
     }
 
     #[cfg(desktop)]
+    pub(crate) fn resend_sources(&self, id: Uuid, batch: bool) -> Option<(Uuid, String, Vec<PathBuf>)> {
+        let (receiver, paths) = self.0.lock().unwrap().history.resend(id, batch)?;
+        Some((receiver.peer_id, receiver.fingerprint, paths))
+    }
+
+    #[cfg(desktop)]
     pub fn last_saved_directory(&self) -> Option<PathBuf> {
         self.0.lock().unwrap().history.last_saved_directory()
     }
