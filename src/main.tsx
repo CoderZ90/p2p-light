@@ -28,6 +28,7 @@ import {
     isAndroid,
     isWindows,
     type Notice,
+    type ResendDraft,
     type TransferSnapshot,
 } from './transfers';
 import './style.css';
@@ -181,7 +182,7 @@ function displayDeviceName(name: string) {
 
 function App() {
     const { data, transfers, rememberCode, problem } = useAirpeer();
-    const [selected, setSelected] = useState<(Pick<Device, 'id' | 'name' | 'transfer_batch'> & { nickname?: string }) | null>(null);
+    const [selected, setSelected] = useState<(Pick<Device, 'id' | 'name' | 'transfer_batch'> & { nickname?: string; files?: ResendDraft['files'] }) | null>(null);
     const [sharedCount, setSharedCount] = useState(0);
     const sharedRequest = useRef(0);
     const refreshSharedFiles = useCallback(() => {
@@ -551,6 +552,7 @@ function App() {
                 <SendTransfer
                     key={selected.id}
                     peer={selected}
+                    initialFiles={selected.files}
                     sharedCount={sharedCount}
                     onSharedUsed={refreshSharedFiles}
                     ownCode={transfers?.code ?? null}
