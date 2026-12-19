@@ -900,6 +900,7 @@ export const TransferHistory = memo(function TransferHistory({
     const query = search.trim().toLowerCase();
     const matches = useMemo(() => Array.from(historyGroups(history?.entries ?? []), ([key, files]) => ({
         key,
+        batchSource: files.length > 1 ? files.find(file => file.batch_id && file.can_resend) : undefined,
         files: files.filter(file => (direction === 'all' || file.direction === direction) &&
             [file.saved_filename ?? file.filename, file.filename, file.from, file.to]
                 .some(value => value.toLowerCase().includes(query))),
@@ -945,11 +946,11 @@ export const TransferHistory = memo(function TransferHistory({
                     className="peer-list history-list"
                     aria-label="Transfer history"
                 >
-                    {matches.map(({ key, files }) => {
+                    {matches.map(({ key, files, batchSource }) => {
                         const [entry] = files;
                         const filename = entry.saved_filename ?? entry.filename;
                         const route = `From ${entry.from} to ${entry.to}`;
-                        if (files.length === 1) {
+                        if (files.length === 1 && !batchSource) {
                             return (
                                 <li className="peer history-entry" key={key}>
                                     <HistoryDirection direction={entry.direction} />
@@ -980,7 +981,7 @@ export const TransferHistory = memo(function TransferHistory({
                                     <summary className="history-batch-summary">
                                         <HistoryDirection direction={entry.direction} />
                                         <span className="history-batch-title">
-                                            <strong>{files.length} files{!entry.batch_id && ' that minute'}</strong>
+                                            <strong>{files.length} {files.length === 1 ? 'file' : 'files'}{!entry.batch_id && ' that minute'}</strong>
                                             <span>{route}</span>
                                         </span>
                                         <span className="history-meta">
@@ -992,6 +993,14 @@ export const TransferHistory = memo(function TransferHistory({
                                     {isAndroid && entry.direction === 'received' && entry.batch_id &&
                                         files.some(file => file.saved_directory) &&
                                         <SaveBatch id={entry.batch_id} notify={notify} />}
+                                    {onResend && batchSource && (
+                                        <div className="batch-export">
+                                            <button type="button" className="transfer-button subtle"
+                                                disabled={resendDisabled} onClick={() => onResend(batchSource.id, true)}>
+                                                Send batch again
+                                            </button>
+                                        </div>
+                                    )}
                                     <ul className="history-batch-files" aria-label={entry.batch_id ? 'Files in this transfer' : 'Files transferred that minute'}>
                                         {files.map(file => (
                                             <li key={file.id}>
