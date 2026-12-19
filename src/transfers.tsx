@@ -269,8 +269,24 @@ export function IncomingOffer({
         return () => { active = false; };
     }, []);
 
+    const [forgettingFolder, setForgettingFolder] = useState(false);
+    const choosingLocation = action !== null || forgettingFolder;
+
+    async function forgetFolder() {
+        setForgettingFolder(true);
+        try {
+            await invoke('forget_receive_folder');
+            setReceiveFolder(null);
+            setFailure('');
+        } catch (error) {
+            setFailure(String(error));
+        } finally {
+            setForgettingFolder(false);
+        }
+    }
+
     async function decide(accept: boolean, useSavedFolder = false) {
-        if (action) return;
+        if (choosingLocation) return;
         setAction(accept ? 'accept' : 'decline');
         setFailure('');
         try {
@@ -307,7 +323,7 @@ export function IncomingOffer({
     if (handled) return null;
     const multiple = offer.files.length > 1;
     return (
-        <Dialog titleId="incoming-title" onDismiss={() => decide(false)} dismissDisabled={action !== null} implicitDismiss={false}>
+        <Dialog titleId="incoming-title" onDismiss={() => decide(false)} dismissDisabled={choosingLocation} implicitDismiss={false}>
             <h2 id="incoming-title">{multiple ? 'Incoming files' : 'Incoming file'}</h2>
             <p>
                 From <strong>{offer.sender}</strong> {offer.sender_verified ? '(paired device)' : '(unverified name)'}
@@ -325,9 +341,15 @@ export function IncomingOffer({
                 {offer.files.map(file => <li key={file.filename}><span>{file.filename}</span><small>{fileSize(file.size)}</small></li>)}
             </ul>}
             {!isAndroid && (
-                <fieldset className="duplicate-policy receive-folder" disabled={action !== null}>
+                <fieldset className="duplicate-policy receive-folder" disabled={choosingLocation}>
                     <legend>Receive folder</legend>
-                    {receiveFolder && <p>Save to <strong className="receive-folder-path">{receiveFolder}</strong></p>}
+                    {receiveFolder && <>
+                        <p>Save to <strong className="receive-folder-path">{receiveFolder}</strong></p>
+                        <p>Saving here keeps both files if their names conflict.</p>
+                        <button type="button" className="transfer-button subtle" onClick={() => void forgetFolder()}>
+                            Forget saved folder
+                        </button>
+                    </>}
                     <label className="pairing-choice">
                         <input type="checkbox" checked={rememberFolder}
                             onChange={event => setRememberFolder(event.currentTarget.checked)} />
@@ -336,7 +358,7 @@ export function IncomingOffer({
                 </fieldset>
             )}
             {isAndroid && <p>Find received files in History and save a copy using Android’s Files picker.</p>}
-            <fieldset className="duplicate-policy" disabled={action !== null}>
+            <fieldset className="duplicate-policy" disabled={choosingLocation}>
                     <legend>If a filename already exists</legend>
                     {!isAndroid && <label className="pairing-choice">
                         <input type="radio" name="duplicates" checked={duplicates === 'choose'}
@@ -361,7 +383,7 @@ export function IncomingOffer({
             </fieldset>
             {offer.can_remember && (
                 <label className="pairing-choice">
-                    <input type="checkbox" checked={remember} disabled={action !== null}
+                    <input type="checkbox" checked={remember} disabled={choosingLocation}
                         onChange={event => setRemember(event.currentTarget.checked)} />
                     <span>Remember this sender<small>Future sends can skip the code. You still approve every file.</small></span>
                 </label>
@@ -376,21 +398,21 @@ export function IncomingOffer({
                     type="button"
                     className="transfer-button subtle"
                     autoFocus
-                    disabled={action !== null}
+                    disabled={choosingLocation}
                     data-dialog-dismiss
                 >
                     {action === 'decline' ? 'Declining…' : 'Decline'}
                 </button>
                 {receiveFolder && (
                     <button type="button" className="transfer-button subtle"
-                        disabled={action !== null} onClick={() => void decide(true)}>
+                        disabled={choosingLocation} onClick={() => void decide(true)}>
                         Choose another location
                     </button>
                 )}
                 <button
                     type="button"
                     className="transfer-button"
-                    disabled={action !== null}
+                    disabled={choosingLocation}
                     onClick={() => void decide(true, Boolean(receiveFolder))}
                 >
                     {action === 'accept'
