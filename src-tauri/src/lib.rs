@@ -444,6 +444,7 @@ async fn forget_receive_folder(app: tauri::AppHandle) -> Result<(), String> {
 #[cfg(desktop)]
 #[tauri::command]
 async fn decide_transfer(
+    app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Transfers>,
     offer_id: Uuid,
@@ -451,6 +452,7 @@ async fn decide_transfer(
     remember: bool,
     keep_both: Option<bool>,
     skip_identical: Option<bool>,
+    use_saved_folder: Option<bool>,
 ) -> Result<bool, String> {
     if !accept {
         state.decide(offer_id, None, false)?;
@@ -459,17 +461,28 @@ async fn decide_transfer(
     let offer = state
         .pending(offer_id)
         .ok_or("This transfer request has already expired.")?;
+    let saved = saved_receive_folder(app).await.ok().flatten();
+    let multiple = offer.files.len() > 1;
+    let skip_identical = skip_identical.unwrap_or(false);
+    if use_saved_folder == Some(true) {
+        let folder = saved.filter(|folder| folder.is_absolute())
+            .ok_or("The remembered receive folder is unavailable. Choose another location.")?;
+        if !tokio::fs::metadata(&folder).await.is_ok_and(|item| item.is_dir()) {
+            return Err("The remembered receive folder is unavailable. Choose another location.".into());
+        }
+        let path = if multiple { folder } else { folder.join(&offer.filename) };
+        state.decide_with_conflicts(offer_id, Some(path), remember, true, skip_identical)?;
+        return Ok(true);
+    }
+
     let mut dialog = rfd::AsyncFileDialog::new().set_parent(&window);
-    if let Some(folder) = state
-        .last_saved_directory()
+    if let Some(folder) = saved.or_else(|| state.last_saved_directory())
         .filter(|path| path.is_absolute() && path.is_dir())
     {
         dialog = dialog.set_directory(folder);
     }
     let keep_both = keep_both.unwrap_or(false);
-    let skip_identical = skip_identical.unwrap_or(false);
-    let choose_folder = keep_both || skip_identical || offer.files.len() > 1;
-    let multiple = offer.files.len() > 1;
+    let choose_folder = keep_both || skip_identical || multiple;
     let location = if choose_folder {
         dialog
             .set_title("Choose where to save incoming files")
