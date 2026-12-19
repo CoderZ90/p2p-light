@@ -324,6 +324,17 @@ export function IncomingOffer({
             {multiple && <ul className="batch-list" aria-label="Incoming files">
                 {offer.files.map(file => <li key={file.filename}><span>{file.filename}</span><small>{fileSize(file.size)}</small></li>)}
             </ul>}
+            {!isAndroid && (
+                <fieldset className="duplicate-policy receive-folder" disabled={action !== null}>
+                    <legend>Receive folder</legend>
+                    {receiveFolder && <p>Save to <strong className="receive-folder-path">{receiveFolder}</strong></p>}
+                    <label className="pairing-choice">
+                        <input type="checkbox" checked={rememberFolder}
+                            onChange={event => setRememberFolder(event.currentTarget.checked)} />
+                        <span>{receiveFolder ? 'Remember a different folder if chosen' : 'Remember the folder I choose'}</span>
+                    </label>
+                </fieldset>
+            )}
             {isAndroid && <p>Find received files in History and save a copy using Android’s Files picker.</p>}
             <fieldset className="duplicate-policy" disabled={action !== null}>
                     <legend>If a filename already exists</legend>
@@ -370,6 +381,12 @@ export function IncomingOffer({
                 >
                     {action === 'decline' ? 'Declining…' : 'Decline'}
                 </button>
+                {receiveFolder && (
+                    <button type="button" className="transfer-button subtle"
+                        disabled={action !== null} onClick={() => void decide(true)}>
+                        Choose another location
+                    </button>
+                )}
                 <button
                     type="button"
                     className="transfer-button"

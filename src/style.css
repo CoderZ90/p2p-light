@@ -1389,6 +1389,10 @@ code {
 .history-batch details[open] .batch-chevron {
   transform: rotate(180deg);
 }
+.receive-folder-path {
+  overflow-wrap: anywhere;
+}
+
 .history-batch-files {
   display: grid;
   gap: 4px;
