@@ -418,6 +418,30 @@ async fn cancel_receive(state: tauri::State<'_, Transfers>, id: Uuid) -> Result<
 }
 
 #[cfg(desktop)]
+fn receive_folder_config(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map(|dir| dir.join("receive-folder.json"))
+        .map_err(|_| "Could not locate the receive folder preference.".into())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn saved_receive_folder(app: tauri::AppHandle) -> Result<Option<PathBuf>, String> {
+    let config = receive_folder_config(&app)?;
+    tokio::task::spawn_blocking(move || receive_folder::load(&config))
+        .await.map_err(|_| "Could not read the receive folder.")?
+        .map_err(|_| "Could not read the receive folder.".into())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn forget_receive_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let config = receive_folder_config(&app)?;
+    tokio::task::spawn_blocking(move || receive_folder::clear(&config))
+        .await.map_err(|_| "Could not forget the receive folder.")?
+        .map_err(|_| "Could not forget the receive folder.".into())
+}
+
+#[cfg(desktop)]
 #[tauri::command]
 async fn decide_transfer(
     window: tauri::WebviewWindow,
@@ -698,6 +722,10 @@ pub fn run() {
             remove_draft_file,
             #[cfg(desktop)]
             decide_transfer,
+            #[cfg(desktop)]
+            saved_receive_folder,
+            #[cfg(desktop)]
+            forget_receive_folder,
             #[cfg(target_os = "android")]
             android::decide_transfer
         ])
