@@ -183,6 +183,8 @@ function displayDeviceName(name: string) {
 function App() {
     const { data, transfers, rememberCode, problem } = useAirpeer();
     const [selected, setSelected] = useState<(Pick<Device, 'id' | 'name' | 'transfer_batch'> & { nickname?: string; files?: ResendDraft['files'] }) | null>(null);
+    const [resending, setResending] = useState(false);
+    const resendPending = useRef(false);
     const [sharedCount, setSharedCount] = useState(0);
     const sharedRequest = useRef(0);
     const refreshSharedFiles = useCallback(() => {
@@ -258,6 +260,24 @@ function App() {
         document.startViewTransition(() => {
             if (next === requestedTheme.current) flushSync(() => setTheme(next));
         });
+    }
+
+    async function resend(historyId: string, batch = false) {
+        if (resendPending.current || selected || transfers?.sending) return;
+        resendPending.current = true;
+        setResending(true);
+        try {
+            const draft = await invoke<ResendDraft>('stage_history_send', { historyId, batch });
+            setSelected(draft);
+            if (draft.missing) {
+                notify({ text: 'Some original files are unavailable. Review the files that were added.' });
+            }
+        } catch (error) {
+            notify({ text: String(error), error: true });
+        } finally {
+            resendPending.current = false;
+            setResending(false);
+        }
     }
 
     function selectView(next: typeof view) {
@@ -403,6 +423,8 @@ function App() {
                 {historyVisited && (
                     <TransferHistory
                         visible={view === 'history'}
+                        onResend={isAndroid ? undefined : resend}
+                        resendDisabled={resending || Boolean(selected || transfers?.sending)}
                         notify={notify}
                         revision={`${historyRevision}:${sentCount}`}
                     />
@@ -432,7 +454,7 @@ function App() {
                                 />
                             )}
                             {local?.transfer_port && <PairedDevices {...pairedPreferences} />}
-                            {local?.transfer_port && <DirectConnect connect={setSelected} />}
+                            {local?.transfer_port && !resending && <DirectConnect connect={setSelected} />}
                             {isAndroid && local?.transfer_port && <BackgroundReceiving notify={notify} />}
                         </div>
                         {transfers?.error && (
@@ -503,7 +525,7 @@ function App() {
                                             <button
                                                 className="transfer-button subtle"
                                                 type="button"
-                                                disabled={selected !== null}
+                                                disabled={resending || selected !== null}
                                                 aria-label={`Send to ${displayDeviceName(peer.nickname || peer.name)}`}
                                                 onClick={() =>
                                                     setSelected(peer)

@@ -743,6 +743,7 @@ type Entry = {
     saved_directory?: string;
     saved_filename?: string;
     already_present?: boolean;
+    can_resend?: boolean;
 };
 type History = { entries: Entry[]; error: string | null };
 
@@ -865,8 +866,14 @@ function useHistoryFilters() {
 }
 
 export const TransferHistory = memo(function TransferHistory({
-    revision, notify, visible,
-}: { revision: string; notify: Notify; visible: boolean }) {
+    revision, notify, visible, onResend, resendDisabled,
+}: {
+    revision: string;
+    notify: Notify;
+    visible: boolean;
+    onResend?: (id: string, batch?: boolean) => void;
+    resendDisabled?: boolean;
+}) {
     const [history, setHistory] = useState<History | null>(null);
     const [retry, setRetry] = useState(0);
     const failed = useRef(false);
