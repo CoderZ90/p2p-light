@@ -7,6 +7,8 @@ mod identity;
 mod net;
 #[cfg(any(desktop, target_os = "android"))]
 mod received_file;
+#[cfg(desktop)]
+mod receive_folder;
 mod transfer;
 #[cfg(desktop)]
 mod updates;
