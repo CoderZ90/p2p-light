@@ -453,6 +453,7 @@ async fn decide_transfer(
     keep_both: Option<bool>,
     skip_identical: Option<bool>,
     use_saved_folder: Option<bool>,
+    remember_folder: Option<bool>,
 ) -> Result<bool, String> {
     if !accept {
         state.decide(offer_id, None, false)?;
@@ -461,7 +462,7 @@ async fn decide_transfer(
     let offer = state
         .pending(offer_id)
         .ok_or("This transfer request has already expired.")?;
-    let saved = saved_receive_folder(app).await.ok().flatten();
+    let saved = saved_receive_folder(app.clone()).await.ok().flatten();
     let multiple = offer.files.len() > 1;
     let skip_identical = skip_identical.unwrap_or(false);
     if use_saved_folder == Some(true) {
@@ -497,6 +498,15 @@ async fn decide_transfer(
     };
     if let Some(location) = location {
         let mut path = location.path().to_owned();
+        if remember_folder == Some(true) {
+            let folder = if choose_folder { Some(path.as_path()) } else { path.parent() };
+            let folder = folder.filter(|folder| folder.is_absolute() && folder.to_str().is_some())
+                .ok_or("Could not remember this receive folder.")?.to_owned();
+            let config = receive_folder_config(&app)?;
+            tokio::task::spawn_blocking(move || receive_folder::save(&config, &folder))
+                .await.map_err(|_| "Could not remember this receive folder.")?
+                .map_err(|_| "Could not remember this receive folder. Try again without remembering it.")?;
+        }
         if choose_folder && !multiple {
             path.push(&offer.filename);
         }
