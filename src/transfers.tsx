@@ -962,6 +962,12 @@ export const TransferHistory = memo(function TransferHistory({
                                         <HistoryTime timestamp={entry.timestamp} />
                                         <span>{fileSize(entry.size)}</span>
                                     </div>
+                                    {onResend && entry.can_resend && (
+                                        <button type="button" className="transfer-button subtle"
+                                            disabled={resendDisabled} onClick={() => onResend(entry.id)}>
+                                            Send again
+                                        </button>
+                                    )}
                                     {entry.saved_directory && <ReceivedFileActions historyId={entry.id} notify={notify}
                                         filename={filename} hasFile={isAndroid || Boolean(entry.saved_filename)} />}
                                 </li>
