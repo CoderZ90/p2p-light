@@ -368,7 +368,7 @@ export function IncomingOffer({
     );
 }
 
-type Preview = {
+export type Preview = {
     id: string;
     filename: string;
     size: number;
@@ -377,13 +377,22 @@ type Preview = {
     truncated: boolean;
 };
 
+export type ResendDraft = {
+    id: string;
+    name: string;
+    transfer_batch: boolean;
+    files: Preview[];
+    missing: number;
+};
+
 type SendResult = 'sent' | 'canceled' | 'cancellation_unconfirmed' | { batch: { files: FileOutcome[] } };
 type TrustStatus = { mode: 'code' | 'remembered' | 'changed'; name: string | null };
 
 export function SendTransfer({
-    peer, ownCode, progress, close, onSent, notify, sharedCount, onSharedUsed,
+    peer, initialFiles, ownCode, progress, close, onSent, notify, sharedCount, onSharedUsed,
 }: {
     peer: { id: string; name: string; transfer_batch?: boolean; nickname?: string };
+    initialFiles?: Preview[];
     ownCode: string | null;
     progress: Progress | null;
     close: () => void;
@@ -395,7 +404,7 @@ export function SendTransfer({
     const [code, setCode] = useState('');
     const [trust, setTrust] = useState<TrustStatus | null>(null);
     const [remember, setRemember] = useState(true);
-    const [files, setFiles] = useState<Preview[]>([]);
+    const [files, setFiles] = useState<Preview[]>(() => initialFiles ?? []);
     const [results, setResults] = useState<BatchFile[]>([]);
     const [showResults, setShowResults] = useState(false);
     const [selectedId, setSelectedId] = useState<string>();
