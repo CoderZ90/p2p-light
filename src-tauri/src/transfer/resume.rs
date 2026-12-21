@@ -605,12 +605,11 @@ mod tests {
             sync::oneshot,
         };
 
-        {
-            let chunk_size = LEGACY_CHUNK_SIZE;
+        for chunk_size in [LEGACY_CHUNK_SIZE, SUPPORTED_LARGE_CHUNK_SIZES[1]] {
             let folder = tempfile::tempdir().unwrap();
             let source = folder.path().join("source.bin");
             let destination = folder.path().join("received.bin");
-            let mut content = vec![0x62; 2 * chunk_size];
+            let mut content = vec![0x62; 2 * SUPPORTED_LARGE_CHUNK_SIZES[1]];
             content.extend_from_slice(b"final chunk");
             std::fs::write(&source, &content).unwrap();
 
