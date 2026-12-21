@@ -475,26 +475,36 @@ mod tests {
         std::fs::write(&source, vec![0x62; size]).unwrap();
         let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
         let sender = Transfers::default();
-        let receiver = Transfers::default();
-        let router = Router::new()
-            .route(RESUME_PATH, route_with_chunk_size(LEGACY_CHUNK_SIZE))
-            .with_state(receiver.clone());
-        let (port, client, server) = test_listener(router);
-        let destination = folder.path().join("received.bin");
-        let ticket = receiver_batch(&receiver, destination.clone(), size as u64);
-        let job = sender.begin_send(
-            Uuid::new_v4(),
-            std::slice::from_ref(&draft),
-            "Receiver".into(),
-        );
-        let url = format!("https://127.0.0.1:{port}/v2/resume/{ticket}/0");
-        let start = Instant::now();
-        assert_eq!(send(&client, &url, &draft, &job).await.unwrap(), Some(true));
-        let speed = (size / LEGACY_CHUNK_SIZE) as f64 / start.elapsed().as_secs_f64();
-        assert_eq!(destination.metadata().unwrap().len(), size as u64);
-        std::fs::remove_file(destination).unwrap();
-        server.shutdown();
-        println!("1 MiB chunks: {speed:.1} MiB/s");
+        let sizes = [
+            LEGACY_CHUNK_SIZE,
+            4 * LEGACY_CHUNK_SIZE,
+            8 * LEGACY_CHUNK_SIZE,
+        ];
+        for chunk_size in sizes {
+            let receiver = Transfers::default();
+            let router = Router::new()
+                .route(RESUME_PATH, route_with_chunk_size(chunk_size))
+                .with_state(receiver.clone());
+            let (port, client, server) = test_listener(router);
+            let destination = folder.path().join("received.bin");
+            let ticket = receiver_batch(&receiver, destination.clone(), size as u64);
+            let job = sender.begin_send(
+                Uuid::new_v4(),
+                std::slice::from_ref(&draft),
+                "Receiver".into(),
+            );
+            let url = format!("https://127.0.0.1:{port}/v2/resume/{ticket}/0");
+            let start = Instant::now();
+            assert_eq!(send(&client, &url, &draft, &job).await.unwrap(), Some(true));
+            let speed = (size / LEGACY_CHUNK_SIZE) as f64 / start.elapsed().as_secs_f64();
+            assert_eq!(destination.metadata().unwrap().len(), size as u64);
+            std::fs::remove_file(destination).unwrap();
+            server.shutdown();
+            println!(
+                "{} MiB chunks: {speed:.1} MiB/s",
+                chunk_size / LEGACY_CHUNK_SIZE
+            );
+        }
     }
 
     #[test]
