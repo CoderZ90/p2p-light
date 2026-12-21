@@ -159,7 +159,9 @@ fn write_chunk(
         if slot.state != FileState::Waiting
             || start != slot.checkpoint.as_ref().map_or(0, |(_, offset)| *offset)
             || start > size
-            || bytes.len() as u64 != (size - start).min(chunk_size as u64)
+            || ![LEGACY_CHUNK_SIZE, chunk_size]
+                .into_iter()
+                .any(|limit| bytes.len() as u64 == (size - start).min(limit as u64))
         {
             return Err(StatusCode::CONFLICT);
         }
