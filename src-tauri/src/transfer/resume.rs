@@ -412,7 +412,7 @@ mod tests {
         batch::{Batch, FileSpec},
         tls, Incoming, Offer,
     };
-    use axum::Router;
+    use axum::{middleware, Router};
     use axum_server::tls_rustls::RustlsConfig;
     use std::sync::Arc;
 
@@ -480,41 +480,53 @@ mod tests {
             4 * LEGACY_CHUNK_SIZE,
             8 * LEGACY_CHUNK_SIZE,
         ];
-        let mut runs = [Vec::new(), Vec::new(), Vec::new()];
-        for round in 0..4 {
-            for step in 0..sizes.len() {
-                let index = (round + step) % sizes.len();
-                let receiver = Transfers::default();
-                let router = Router::new()
-                    .route(RESUME_PATH, route_with_chunk_size(sizes[index]))
-                    .with_state(receiver.clone());
-                let (port, client, server) = test_listener(router);
-                let destination = folder.path().join("received.bin");
-                let ticket = receiver_batch(&receiver, destination.clone(), size as u64);
-                let job = sender.begin_send(
-                    Uuid::new_v4(),
-                    std::slice::from_ref(&draft),
-                    "Receiver".into(),
-                );
-                let url = format!("https://127.0.0.1:{port}/v2/resume/{ticket}/0");
-                let start = Instant::now();
-                assert_eq!(send(&client, &url, &draft, &job).await.unwrap(), Some(true));
-                let speed = (size / LEGACY_CHUNK_SIZE) as f64 / start.elapsed().as_secs_f64();
-                assert_eq!(destination.metadata().unwrap().len(), size as u64);
-                std::fs::remove_file(destination).unwrap();
-                server.shutdown();
-                if round > 0 {
-                    runs[index].push(speed);
+        for delay_ms in [0, 5] {
+            let mut runs = [Vec::new(), Vec::new(), Vec::new()];
+            for round in 0..4 {
+                for step in 0..sizes.len() {
+                    let index = (round + step) % sizes.len();
+                    let receiver = Transfers::default();
+                    let router = Router::new()
+                        .route(RESUME_PATH, route_with_chunk_size(sizes[index]))
+                        .layer(middleware::from_fn(
+                            move |request: axum::extract::Request, next: middleware::Next| async move {
+                                let upload = request.method() == axum::http::Method::PUT;
+                                let response = next.run(request).await;
+                                if upload && delay_ms > 0 {
+                                    tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                                }
+                                response
+                            },
+                        ))
+                        .with_state(receiver.clone());
+                    let (port, client, server) = test_listener(router);
+                    let destination = folder.path().join("received.bin");
+                    let ticket = receiver_batch(&receiver, destination.clone(), size as u64);
+                    let job = sender.begin_send(
+                        Uuid::new_v4(),
+                        std::slice::from_ref(&draft),
+                        "Receiver".into(),
+                    );
+                    let url = format!("https://127.0.0.1:{port}/v2/resume/{ticket}/0");
+                    let start = Instant::now();
+                    assert_eq!(send(&client, &url, &draft, &job).await.unwrap(), Some(true));
+                    let speed = (size / LEGACY_CHUNK_SIZE) as f64 / start.elapsed().as_secs_f64();
+                    assert_eq!(destination.metadata().unwrap().len(), size as u64);
+                    std::fs::remove_file(destination).unwrap();
+                    server.shutdown();
+                    if round > 0 {
+                        runs[index].push(speed);
+                    }
                 }
             }
-        }
-        for (size, speeds) in sizes.into_iter().zip(&mut runs) {
-            speeds.sort_by(f64::total_cmp);
-            println!(
-                "{} MiB chunks: {:.1} MiB/s median ({speeds:.1?})",
-                size / LEGACY_CHUNK_SIZE,
-                speeds[1],
-            );
+            for (size, speeds) in sizes.into_iter().zip(&mut runs) {
+                speeds.sort_by(f64::total_cmp);
+                println!(
+                    "{delay_ms} ms added acknowledgement delay, {} MiB chunks: {:.1} MiB/s median ({speeds:.1?})",
+                    size / LEGACY_CHUNK_SIZE,
+                    speeds[1],
+                );
+            }
         }
     }
 
