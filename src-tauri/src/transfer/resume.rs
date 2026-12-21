@@ -262,12 +262,13 @@ pub(super) async fn send(
     let mut deadline = Instant::now() + wire::RESUME_WINDOW;
     let mut reconnect = true;
     let mut waiting = None;
+    let chunk_size = LEGACY_CHUNK_SIZE;
     loop {
         if reconnect {
             match client.get(url).timeout(Duration::from_secs(5)).send().await {
                 Ok(response) => match response.status() {
                     StatusCode::NOT_FOUND if confirmed == 0 => return Ok(None),
-                    StatusCode::CREATED if size - confirmed <= LEGACY_CHUNK_SIZE as u64 => {
+                    StatusCode::CREATED if size - confirmed <= chunk_size as u64 => {
                         job.status
                             .meter
                             .lock()
@@ -286,7 +287,7 @@ pub(super) async fn send(
                         let offset: u64 = wire::small_json(response).await?;
                         if offset < confirmed
                             || offset > size
-                            || offset - confirmed > LEGACY_CHUNK_SIZE as u64
+                            || offset - confirmed > chunk_size as u64
                         {
                             return Err(
                                 "The receiver returned an invalid transfer checkpoint.".into()
@@ -326,7 +327,7 @@ pub(super) async fn send(
         file.seek(SeekFrom::Start(confirmed))
             .await
             .map_err(|error| error.to_string())?;
-        let mut bytes = vec![0; (size - confirmed).min(LEGACY_CHUNK_SIZE as u64) as usize];
+        let mut bytes = vec![0; (size - confirmed).min(chunk_size as u64) as usize];
         file.read_exact(&mut bytes)
             .await
             .map_err(|error| error.to_string())?;
