@@ -481,8 +481,9 @@ mod tests {
             8 * LEGACY_CHUNK_SIZE,
         ];
         let mut runs = [Vec::new(), Vec::new(), Vec::new()];
-        for _ in 0..3 {
-            for index in 0..sizes.len() {
+        for round in 0..4 {
+            for step in 0..sizes.len() {
+                let index = (round + step) % sizes.len();
                 let receiver = Transfers::default();
                 let router = Router::new()
                     .route(RESUME_PATH, route_with_chunk_size(sizes[index]))
@@ -502,7 +503,9 @@ mod tests {
                 assert_eq!(destination.metadata().unwrap().len(), size as u64);
                 std::fs::remove_file(destination).unwrap();
                 server.shutdown();
-                runs[index].push(speed);
+                if round > 0 {
+                    runs[index].push(speed);
+                }
             }
         }
         for (size, speeds) in sizes.into_iter().zip(&mut runs) {
