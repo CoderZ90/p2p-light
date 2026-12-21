@@ -599,7 +599,12 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires loopback TCP"]
-    async fn sender_resumes_after_a_lost_chunk_receipt() {
+    async fn sender_recovers_when_tcp_disconnects_before_the_chunk_receipt() {
+        use tokio::{
+            net::{TcpListener, TcpStream},
+            sync::oneshot,
+        };
+
         {
             let chunk_size = LEGACY_CHUNK_SIZE;
             let folder = tempfile::tempdir().unwrap();
@@ -611,12 +616,13 @@ mod tests {
 
             let receiver = Transfers::default();
             let ticket = receiver_batch(&receiver, destination.clone(), content.len() as u64);
-            let first_receipt = Arc::new(std::sync::atomic::AtomicBool::new(true));
+            let (drop_connection, disconnect) = oneshot::channel();
+            let drop_connection = Arc::new(std::sync::Mutex::new(Some(drop_connection)));
             let router = Router::new()
                 .route(RESUME_PATH, route_with_chunk_size(chunk_size))
                 .layer(middleware::from_fn(
                     move |request: axum::extract::Request, next: middleware::Next| {
-                        let first_receipt = first_receipt.clone();
+                        let drop_connection = drop_connection.clone();
                         async move {
                             let bytes = request
                                 .headers()
@@ -624,11 +630,14 @@ mod tests {
                                 .and_then(|value| value.to_str().ok())
                                 .and_then(|value| value.parse::<usize>().ok());
                             let response = next.run(request).await;
-                            if response.status() == StatusCode::NO_CONTENT
-                                && first_receipt.swap(false, std::sync::atomic::Ordering::Relaxed)
-                            {
-                                assert_eq!(bytes, Some(chunk_size));
-                                return StatusCode::REQUEST_TIMEOUT.into_response();
+                            if response.status() == StatusCode::NO_CONTENT {
+                                let drop_connection = drop_connection.lock().unwrap().take();
+                                if let Some(drop_connection) = drop_connection {
+                                    assert_eq!(bytes, Some(chunk_size));
+                                    drop_connection.send(()).unwrap();
+                                    // The receiver saved this checkpoint, but its receipt never leaves.
+                                    return std::future::pending::<Response>().await;
+                                }
                             }
                             response
                         }
@@ -636,6 +645,23 @@ mod tests {
                 ))
                 .with_state(receiver.clone());
             let (port, client, server) = test_listener(router);
+            let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let proxy_port = proxy.local_addr().unwrap().port();
+            let proxy_task = tokio::spawn(async move {
+                {
+                    let (mut downstream, _) = proxy.accept().await.unwrap();
+                    let mut upstream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                    tokio::select! {
+                        _ = tokio::io::copy_bidirectional(&mut downstream, &mut upstream) => {
+                            panic!("connection closed before the checkpoint was saved")
+                        }
+                        outcome = disconnect => outcome.unwrap(),
+                    }
+                }
+                let (mut downstream, _) = proxy.accept().await.unwrap();
+                let mut upstream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut downstream, &mut upstream).await;
+            });
 
             let sender = Transfers::default();
             let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
@@ -644,7 +670,7 @@ mod tests {
                 std::slice::from_ref(&draft),
                 "Receiver".into(),
             );
-            let url = format!("https://127.0.0.1:{port}/v2/resume/{ticket}/0");
+            let url = format!("https://127.0.0.1:{proxy_port}/v2/resume/{ticket}/0");
             let result =
                 tokio::time::timeout(Duration::from_secs(15), send(&client, &url, &draft, &job))
                     .await
@@ -652,6 +678,7 @@ mod tests {
                     .unwrap();
             assert_eq!(result, Some(true));
             assert_eq!(std::fs::read(&destination).unwrap(), content);
+            proxy_task.abort();
             server.shutdown();
         }
     }
