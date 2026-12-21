@@ -17,6 +17,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use uuid::Uuid;
 
 const LEGACY_CHUNK_SIZE: usize = 1024 * 1024;
+const SUPPORTED_LARGE_CHUNK_SIZES: [usize; 2] = [4 * LEGACY_CHUNK_SIZE, 8 * LEGACY_CHUNK_SIZE];
 const CHUNK_SIZE_HEADER: &str = "airpeer-resume-chunk-size";
 static CHUNK_BUFFERS: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(super::batch::PARALLEL_FILES);
@@ -262,13 +263,14 @@ pub(super) async fn send(
     let mut deadline = Instant::now() + wire::RESUME_WINDOW;
     let mut reconnect = true;
     let mut waiting = None;
-    let chunk_size = LEGACY_CHUNK_SIZE;
+    let mut chunk_size = None;
     loop {
         if reconnect {
+            let previous_size = chunk_size.unwrap_or(LEGACY_CHUNK_SIZE) as u64;
             match client.get(url).timeout(Duration::from_secs(5)).send().await {
                 Ok(response) => match response.status() {
                     StatusCode::NOT_FOUND if confirmed == 0 => return Ok(None),
-                    StatusCode::CREATED if size - confirmed <= chunk_size as u64 => {
+                    StatusCode::CREATED if size - confirmed <= previous_size => {
                         job.status
                             .meter
                             .lock()
@@ -284,10 +286,15 @@ pub(super) async fn send(
                         )
                     }
                     StatusCode::OK => {
+                        let advertised_size = response
+                            .headers()
+                            .get(CHUNK_SIZE_HEADER)
+                            .and_then(|value| value.to_str().ok())
+                            .and_then(|value| value.parse().ok())
+                            .filter(|size| SUPPORTED_LARGE_CHUNK_SIZES.contains(size))
+                            .unwrap_or(LEGACY_CHUNK_SIZE);
                         let offset: u64 = wire::small_json(response).await?;
-                        if offset < confirmed
-                            || offset > size
-                            || offset - confirmed > chunk_size as u64
+                        if offset < confirmed || offset > size || offset - confirmed > previous_size
                         {
                             return Err(
                                 "The receiver returned an invalid transfer checkpoint.".into()
@@ -299,6 +306,7 @@ pub(super) async fn send(
                             .unwrap()
                             .add_bytes((offset - confirmed) as usize);
                         confirmed = offset;
+                        chunk_size.get_or_insert(advertised_size);
                         reconnect = false;
                     }
                     StatusCode::TOO_MANY_REQUESTS => {}
@@ -327,7 +335,8 @@ pub(super) async fn send(
         file.seek(SeekFrom::Start(confirmed))
             .await
             .map_err(|error| error.to_string())?;
-        let mut bytes = vec![0; (size - confirmed).min(chunk_size as u64) as usize];
+        let limit = chunk_size.unwrap_or(LEGACY_CHUNK_SIZE) as u64;
+        let mut bytes = vec![0; (size - confirmed).min(limit) as usize];
         file.read_exact(&mut bytes)
             .await
             .map_err(|error| error.to_string())?;
