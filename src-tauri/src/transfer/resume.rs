@@ -15,7 +15,7 @@ use std::{
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use uuid::Uuid;
 
-pub(super) const CHUNK_SIZE: usize = 1024 * 1024;
+pub(super) const LEGACY_CHUNK_SIZE: usize = 1024 * 1024;
 static CHUNK_BUFFERS: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(super::batch::PARALLEL_FILES);
 
@@ -94,7 +94,7 @@ pub(super) async fn chunk(
     let permit = CHUNK_BUFFERS
         .try_acquire()
         .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
-    let bytes = tokio::time::timeout(Duration::from_secs(30), to_bytes(body, CHUNK_SIZE))
+    let bytes = tokio::time::timeout(Duration::from_secs(30), to_bytes(body, LEGACY_CHUNK_SIZE))
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::BAD_REQUEST)?;
@@ -137,7 +137,7 @@ fn write_chunk(
         if slot.state != FileState::Waiting
             || start != slot.checkpoint.as_ref().map_or(0, |(_, offset)| *offset)
             || start > size
-            || bytes.len() as u64 != (size - start).min(CHUNK_SIZE as u64)
+            || bytes.len() as u64 != (size - start).min(LEGACY_CHUNK_SIZE as u64)
         {
             return Err(StatusCode::CONFLICT);
         }
@@ -235,7 +235,7 @@ pub(super) async fn send(
             match client.get(url).timeout(Duration::from_secs(5)).send().await {
                 Ok(response) => match response.status() {
                     StatusCode::NOT_FOUND if confirmed == 0 => return Ok(None),
-                    StatusCode::CREATED if size - confirmed <= CHUNK_SIZE as u64 => {
+                    StatusCode::CREATED if size - confirmed <= LEGACY_CHUNK_SIZE as u64 => {
                         job.status
                             .meter
                             .lock()
@@ -254,7 +254,7 @@ pub(super) async fn send(
                         let offset: u64 = wire::small_json(response).await?;
                         if offset < confirmed
                             || offset > size
-                            || offset - confirmed > CHUNK_SIZE as u64
+                            || offset - confirmed > LEGACY_CHUNK_SIZE as u64
                         {
                             return Err(
                                 "The receiver returned an invalid transfer checkpoint.".into()
@@ -294,7 +294,7 @@ pub(super) async fn send(
         file.seek(SeekFrom::Start(confirmed))
             .await
             .map_err(|error| error.to_string())?;
-        let mut bytes = vec![0; (size - confirmed).min(CHUNK_SIZE as u64) as usize];
+        let mut bytes = vec![0; (size - confirmed).min(LEGACY_CHUNK_SIZE as u64) as usize];
         file.read_exact(&mut bytes)
             .await
             .map_err(|error| error.to_string())?;
@@ -432,7 +432,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let destination = folder.path().join("received.bin");
         let source = folder.path().join("source.bin");
-        let mut content = vec![0x62; CHUNK_SIZE];
+        let mut content = vec![0x62; LEGACY_CHUNK_SIZE];
         content.extend_from_slice(b"final chunk");
         std::fs::write(&source, &content).unwrap();
         let ticket = Uuid::new_v4();
@@ -455,7 +455,7 @@ mod tests {
         batch.keep_both = true;
         receiver.0.lock().unwrap().incoming = Some(Incoming::Active(batch));
         let url = format!("https://127.0.0.1:{port}/v2/resume/{ticket}/0");
-        let first = &content[..CHUNK_SIZE];
+        let first = &content[..LEGACY_CHUNK_SIZE];
         let client = tls::client(&pin).unwrap();
         for (digest, expected) in [
             ("invalid".to_string(), StatusCode::UNPROCESSABLE_ENTITY),
@@ -474,10 +474,10 @@ mod tests {
                 .unwrap();
             assert_eq!(response.status(), expected);
         }
-        let incomplete = &content[CHUNK_SIZE..CHUNK_SIZE + 1];
+        let incomplete = &content[LEGACY_CHUNK_SIZE..LEGACY_CHUNK_SIZE + 1];
         let response = client
             .put(&url)
-            .header("airpeer-offset", CHUNK_SIZE)
+            .header("airpeer-offset", LEGACY_CHUNK_SIZE)
             .header(
                 "airpeer-sha256",
                 STANDARD.encode(Sha256::digest(incomplete)),
@@ -500,7 +500,10 @@ mod tests {
         let client = tls::client(&pin).unwrap();
         assert_eq!(send(&client, &url, &draft, &job).await.unwrap(), Some(true));
         assert_eq!(std::fs::read(&destination).unwrap(), b"existing file");
-        assert_eq!(std::fs::read(folder.path().join("received (1).bin")).unwrap(), content);
+        assert_eq!(
+            std::fs::read(folder.path().join("received (1).bin")).unwrap(),
+            content
+        );
         assert_eq!(
             client.get(url).send().await.unwrap().status(),
             StatusCode::CREATED

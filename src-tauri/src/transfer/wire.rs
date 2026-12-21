@@ -147,7 +147,7 @@ pub(super) fn router(service: Transfers) -> Router {
             "/v2/resume/{ticket}/{index}",
             put(super::resume::chunk)
                 .get(super::resume::offset)
-                .layer(DefaultBodyLimit::max(super::resume::CHUNK_SIZE)),
+                .layer(DefaultBodyLimit::max(super::resume::LEGACY_CHUNK_SIZE)),
         )
         .route(
             "/v2/upload/{ticket}/{index}",
