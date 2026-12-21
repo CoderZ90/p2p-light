@@ -17,6 +17,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use uuid::Uuid;
 
 const LEGACY_CHUNK_SIZE: usize = 1024 * 1024;
+const CHUNK_SIZE_HEADER: &str = "airpeer-resume-chunk-size";
 static CHUNK_BUFFERS: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(super::batch::PARALLEL_FILES);
 
@@ -42,6 +43,7 @@ impl Drop for Reconnecting<'_> {
 async fn offset(
     State(service): State<Transfers>,
     Path((ticket, index)): Path<(Uuid, usize)>,
+    Extension(ChunkSize(chunk_size)): Extension<ChunkSize>,
 ) -> Response {
     {
         let mut state = service.0.lock().unwrap();
@@ -55,8 +57,14 @@ async fn offset(
                     FileState::Saved => return StatusCode::CREATED.into_response(),
                     FileState::Waiting => {
                         batch.deadline = Instant::now() + wire::RESUME_WINDOW;
-                        return Json(slot.checkpoint.as_ref().map_or(0, |(_, offset)| *offset))
-                            .into_response();
+                        let offset = slot.checkpoint.as_ref().map_or(0, |(_, offset)| *offset);
+                        let mut response = Json(offset).into_response();
+                        if chunk_size > LEGACY_CHUNK_SIZE {
+                            response
+                                .headers_mut()
+                                .insert(CHUNK_SIZE_HEADER, chunk_size.into());
+                        }
+                        return response;
                     }
                     FileState::Writing => return StatusCode::TOO_MANY_REQUESTS.into_response(),
                     FileState::Failed => return StatusCode::CONFLICT.into_response(),
