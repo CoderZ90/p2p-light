@@ -5,7 +5,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{put, MethodRouter},
-    Json,
+    Extension, Json,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use sha2::{Digest, Sha256};
@@ -22,8 +22,15 @@ static CHUNK_BUFFERS: tokio::sync::Semaphore =
 
 struct Reconnecting<'a>(&'a SendJob);
 
+#[derive(Clone, Copy)]
+struct ChunkSize(usize);
+
 pub(super) fn route() -> MethodRouter<Transfers> {
-    put(chunk).get(offset)
+    route_with_chunk_size(LEGACY_CHUNK_SIZE)
+}
+
+fn route_with_chunk_size(size: usize) -> MethodRouter<Transfers> {
+    put(chunk).get(offset).layer(Extension(ChunkSize(size)))
 }
 
 impl Drop for Reconnecting<'_> {
@@ -69,6 +76,7 @@ async fn offset(
 async fn chunk(
     State(service): State<Transfers>,
     Path((ticket, index)): Path<(Uuid, usize)>,
+    Extension(ChunkSize(chunk_size)): Extension<ChunkSize>,
     headers: HeaderMap,
     body: Body,
 ) -> Result<StatusCode, StatusCode> {
@@ -99,7 +107,7 @@ async fn chunk(
     let permit = CHUNK_BUFFERS
         .try_acquire()
         .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
-    let bytes = tokio::time::timeout(Duration::from_secs(30), to_bytes(body, LEGACY_CHUNK_SIZE))
+    let bytes = tokio::time::timeout(Duration::from_secs(30), to_bytes(body, chunk_size))
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::BAD_REQUEST)?;
@@ -420,6 +428,7 @@ mod tests {
             chunk(
                 State(Transfers::default()),
                 Path((Uuid::new_v4(), 0)),
+                Extension(ChunkSize(LEGACY_CHUNK_SIZE)),
                 headers,
                 body,
             ),
