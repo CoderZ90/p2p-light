@@ -23,9 +23,7 @@ static CHUNK_BUFFERS: tokio::sync::Semaphore =
 struct Reconnecting<'a>(&'a SendJob);
 
 pub(super) fn route() -> MethodRouter<Transfers> {
-    put(chunk)
-        .get(offset)
-        .layer(axum::extract::DefaultBodyLimit::max(LEGACY_CHUNK_SIZE))
+    put(chunk).get(offset)
 }
 
 impl Drop for Reconnecting<'_> {
