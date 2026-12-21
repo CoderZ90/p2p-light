@@ -678,6 +678,7 @@ mod tests {
                     .unwrap();
             assert_eq!(result, Some(true));
             assert_eq!(std::fs::read(&destination).unwrap(), content);
+            assert_eq!(receiver.history().entries.len(), 1);
             proxy_task.abort();
             server.shutdown();
         }
