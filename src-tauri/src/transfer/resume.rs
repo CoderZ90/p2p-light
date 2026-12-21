@@ -116,7 +116,15 @@ async fn chunk(
     }
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        write_chunk(service, ticket, index, start, bytes, write_staged_bytes)
+        write_chunk(
+            service,
+            ticket,
+            index,
+            start,
+            bytes,
+            chunk_size,
+            write_staged_bytes,
+        )
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -128,6 +136,7 @@ fn write_chunk(
     index: usize,
     start: u64,
     bytes: Bytes,
+    chunk_size: usize,
     write: impl FnOnce(&mut std::fs::File, u64, &[u8], bool) -> std::io::Result<()>,
 ) -> Result<StatusCode, StatusCode> {
     let (destination, size, previous) = {
@@ -150,7 +159,7 @@ fn write_chunk(
         if slot.state != FileState::Waiting
             || start != slot.checkpoint.as_ref().map_or(0, |(_, offset)| *offset)
             || start > size
-            || bytes.len() as u64 != (size - start).min(LEGACY_CHUNK_SIZE as u64)
+            || bytes.len() as u64 != (size - start).min(chunk_size as u64)
         {
             return Err(StatusCode::CONFLICT);
         }
@@ -401,6 +410,7 @@ mod tests {
             0,
             0,
             Bytes::from_static(b"a"),
+            LEGACY_CHUNK_SIZE,
             |file, start, bytes, final_chunk| {
                 assert!(
                     receiver.0.try_lock().is_ok(),
