@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 const LEGACY_CHUNK_SIZE: usize = 1024 * 1024;
 const SUPPORTED_LARGE_CHUNK_SIZES: [usize; 2] = [4 * LEGACY_CHUNK_SIZE, 8 * LEGACY_CHUNK_SIZE];
+const PREFERRED_CHUNK_SIZE: usize = 8 * LEGACY_CHUNK_SIZE;
 const CHUNK_SIZE_HEADER: &str = "airpeer-resume-chunk-size";
 static CHUNK_BUFFERS: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(super::batch::PARALLEL_FILES);
@@ -28,7 +29,7 @@ struct Reconnecting<'a>(&'a SendJob);
 struct ChunkSize(usize);
 
 pub(super) fn route() -> MethodRouter<Transfers> {
-    route_with_chunk_size(LEGACY_CHUNK_SIZE)
+    route_with_chunk_size(PREFERRED_CHUNK_SIZE)
 }
 
 fn route_with_chunk_size(size: usize) -> MethodRouter<Transfers> {
@@ -559,7 +560,7 @@ mod tests {
             0,
             0,
             Bytes::from_static(b"a"),
-            LEGACY_CHUNK_SIZE,
+            PREFERRED_CHUNK_SIZE,
             |file, start, bytes, final_chunk| {
                 assert!(
                     receiver.0.try_lock().is_ok(),
@@ -587,7 +588,7 @@ mod tests {
             chunk(
                 State(Transfers::default()),
                 Path((Uuid::new_v4(), 0)),
-                Extension(ChunkSize(LEGACY_CHUNK_SIZE)),
+                Extension(ChunkSize(PREFERRED_CHUNK_SIZE)),
                 headers,
                 body,
             ),
@@ -605,11 +606,11 @@ mod tests {
             sync::oneshot,
         };
 
-        for chunk_size in [LEGACY_CHUNK_SIZE, SUPPORTED_LARGE_CHUNK_SIZES[1]] {
+        for chunk_size in [LEGACY_CHUNK_SIZE, PREFERRED_CHUNK_SIZE] {
             let folder = tempfile::tempdir().unwrap();
             let source = folder.path().join("source.bin");
             let destination = folder.path().join("received.bin");
-            let mut content = vec![0x62; 2 * SUPPORTED_LARGE_CHUNK_SIZES[1]];
+            let mut content = vec![0x62; 2 * PREFERRED_CHUNK_SIZE];
             content.extend_from_slice(b"final chunk");
             std::fs::write(&source, &content).unwrap();
 
