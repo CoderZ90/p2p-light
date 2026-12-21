@@ -264,6 +264,7 @@ pub(super) async fn send(
     let mut reconnect = true;
     let mut waiting = None;
     let mut chunk_size = None;
+    let mut use_legacy = false;
     loop {
         if reconnect {
             let previous_size = chunk_size.unwrap_or(LEGACY_CHUNK_SIZE) as u64;
@@ -306,7 +307,11 @@ pub(super) async fn send(
                             .unwrap()
                             .add_bytes((offset - confirmed) as usize);
                         confirmed = offset;
-                        chunk_size.get_or_insert(advertised_size);
+                        if use_legacy {
+                            chunk_size = Some(LEGACY_CHUNK_SIZE);
+                        } else {
+                            chunk_size.get_or_insert(advertised_size);
+                        }
                         reconnect = false;
                     }
                     StatusCode::TOO_MANY_REQUESTS => {}
@@ -353,7 +358,14 @@ pub(super) async fn send(
             .body(bytes)
             .send()
             .await;
-        match response.map(|response| response.status()) {
+        let response = response.map(|response| response.status());
+        if matches!(&response, Ok(StatusCode::REQUEST_TIMEOUT))
+            || response.as_ref().is_err_and(|error| error.is_timeout())
+        {
+            // Recover the last checkpoint at the old size before falling back on slow links.
+            use_legacy = true;
+        }
+        match response {
             Ok(status @ (StatusCode::CREATED | StatusCode::NO_CONTENT)) => {
                 confirmed += length as u64;
                 if (status == StatusCode::CREATED) != (confirmed == size) {
