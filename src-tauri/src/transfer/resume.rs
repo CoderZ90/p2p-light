@@ -4,6 +4,7 @@ use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
+    routing::{put, MethodRouter},
     Json,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -15,11 +16,17 @@ use std::{
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use uuid::Uuid;
 
-pub(super) const LEGACY_CHUNK_SIZE: usize = 1024 * 1024;
+const LEGACY_CHUNK_SIZE: usize = 1024 * 1024;
 static CHUNK_BUFFERS: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(super::batch::PARALLEL_FILES);
 
 struct Reconnecting<'a>(&'a SendJob);
+
+pub(super) fn route() -> MethodRouter<Transfers> {
+    put(chunk)
+        .get(offset)
+        .layer(axum::extract::DefaultBodyLimit::max(LEGACY_CHUNK_SIZE))
+}
 
 impl Drop for Reconnecting<'_> {
     fn drop(&mut self) {
@@ -27,7 +34,7 @@ impl Drop for Reconnecting<'_> {
     }
 }
 
-pub(super) async fn offset(
+async fn offset(
     State(service): State<Transfers>,
     Path((ticket, index)): Path<(Uuid, usize)>,
 ) -> Response {
@@ -61,7 +68,7 @@ pub(super) async fn offset(
     .into_response()
 }
 
-pub(super) async fn chunk(
+async fn chunk(
     State(service): State<Transfers>,
     Path((ticket, index)): Path<(Uuid, usize)>,
     headers: HeaderMap,
