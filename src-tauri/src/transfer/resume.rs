@@ -412,6 +412,90 @@ mod tests {
         batch::{Batch, FileSpec},
         tls, Incoming, Offer,
     };
+    use axum::Router;
+    use axum_server::tls_rustls::RustlsConfig;
+    use std::sync::Arc;
+
+    const RESUME_PATH: &str = "/v2/resume/{ticket}/{index}";
+
+    fn receiver_batch(receiver: &Transfers, destination: std::path::PathBuf, size: u64) -> Uuid {
+        let ticket = Uuid::new_v4();
+        let name = destination
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let batch = Batch::new(
+            Offer {
+                id: Uuid::new_v4(),
+                sender: "Paired sender".into(),
+                filename: name.clone(),
+                size,
+                files: vec![FileSpec {
+                    filename: name,
+                    size,
+                }],
+                sender_verified: true,
+                can_remember: false,
+            },
+            ticket,
+            vec![destination],
+        );
+        receiver.0.lock().unwrap().incoming = Some(Incoming::Active(batch));
+        ticket
+    }
+
+    fn test_listener(
+        router: Router,
+    ) -> (
+        u16,
+        reqwest::Client,
+        axum_server::Handle<std::net::SocketAddr>,
+    ) {
+        let (pin, config) = tls::server(None).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = axum_server::Handle::new();
+        let server =
+            axum_server::from_tcp_rustls(listener, RustlsConfig::from_config(Arc::new(config)))
+                .unwrap()
+                .handle(handle.clone());
+        tokio::spawn(server.serve(router.into_make_service()));
+        (port, tls::client(&pin).unwrap(), handle)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "opt-in throughput benchmark over loopback TCP"]
+    async fn benchmark_chunk_sizes() {
+        let folder = tempfile::tempdir().unwrap();
+        let source = folder.path().join("source.bin");
+        let size = 96 * LEGACY_CHUNK_SIZE;
+        std::fs::write(&source, vec![0x62; size]).unwrap();
+        let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
+        let sender = Transfers::default();
+        let receiver = Transfers::default();
+        let router = Router::new()
+            .route(RESUME_PATH, route_with_chunk_size(LEGACY_CHUNK_SIZE))
+            .with_state(receiver.clone());
+        let (port, client, server) = test_listener(router);
+        let destination = folder.path().join("received.bin");
+        let ticket = receiver_batch(&receiver, destination.clone(), size as u64);
+        let job = sender.begin_send(
+            Uuid::new_v4(),
+            std::slice::from_ref(&draft),
+            "Receiver".into(),
+        );
+        let url = format!("https://127.0.0.1:{port}/v2/resume/{ticket}/0");
+        let start = Instant::now();
+        assert_eq!(send(&client, &url, &draft, &job).await.unwrap(), Some(true));
+        let speed = (size / LEGACY_CHUNK_SIZE) as f64 / start.elapsed().as_secs_f64();
+        assert_eq!(destination.metadata().unwrap().len(), size as u64);
+        std::fs::remove_file(destination).unwrap();
+        server.shutdown();
+        println!("1 MiB chunks: {speed:.1} MiB/s");
+    }
 
     #[test]
     fn cancellation_stays_responsive_during_the_final_disk_write() {
