@@ -599,6 +599,65 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires loopback TCP"]
+    async fn sender_resumes_after_a_lost_chunk_receipt() {
+        {
+            let chunk_size = LEGACY_CHUNK_SIZE;
+            let folder = tempfile::tempdir().unwrap();
+            let source = folder.path().join("source.bin");
+            let destination = folder.path().join("received.bin");
+            let mut content = vec![0x62; 2 * chunk_size];
+            content.extend_from_slice(b"final chunk");
+            std::fs::write(&source, &content).unwrap();
+
+            let receiver = Transfers::default();
+            let ticket = receiver_batch(&receiver, destination.clone(), content.len() as u64);
+            let first_receipt = Arc::new(std::sync::atomic::AtomicBool::new(true));
+            let router = Router::new()
+                .route(RESUME_PATH, route_with_chunk_size(chunk_size))
+                .layer(middleware::from_fn(
+                    move |request: axum::extract::Request, next: middleware::Next| {
+                        let first_receipt = first_receipt.clone();
+                        async move {
+                            let bytes = request
+                                .headers()
+                                .get(axum::http::header::CONTENT_LENGTH)
+                                .and_then(|value| value.to_str().ok())
+                                .and_then(|value| value.parse::<usize>().ok());
+                            let response = next.run(request).await;
+                            if response.status() == StatusCode::NO_CONTENT
+                                && first_receipt.swap(false, std::sync::atomic::Ordering::Relaxed)
+                            {
+                                assert_eq!(bytes, Some(chunk_size));
+                                return StatusCode::REQUEST_TIMEOUT.into_response();
+                            }
+                            response
+                        }
+                    },
+                ))
+                .with_state(receiver.clone());
+            let (port, client, server) = test_listener(router);
+
+            let sender = Transfers::default();
+            let draft = Draft::prepare(source, Uuid::new_v4()).await.unwrap();
+            let job = sender.begin_send(
+                Uuid::new_v4(),
+                std::slice::from_ref(&draft),
+                "Receiver".into(),
+            );
+            let url = format!("https://127.0.0.1:{port}/v2/resume/{ticket}/0");
+            let result =
+                tokio::time::timeout(Duration::from_secs(15), send(&client, &url, &draft, &job))
+                    .await
+                    .unwrap()
+                    .unwrap();
+            assert_eq!(result, Some(true));
+            assert_eq!(std::fs::read(&destination).unwrap(), content);
+            server.shutdown();
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires loopback TCP"]
     async fn reconnects_at_verified_checkpoint_and_saves_once() {
         let receiver = Transfers::default();
         let (port, pin) = receiver.listen("Receiver".into()).await.unwrap();
