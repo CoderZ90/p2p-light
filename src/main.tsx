@@ -180,6 +180,11 @@ function displayDeviceName(name: string) {
     return name.replace(/^./u, letter => letter.toUpperCase());
 }
 
+const views = [
+    { id: 'devices', label: 'Devices', title: 'Device discovery' },
+    { id: 'history', label: 'History', title: 'Transfer history' },
+] as const;
+
 function App() {
     const { data, transfers, rememberCode, problem } = useAirpeer();
     const [selected, setSelected] = useState<(Pick<Device, 'id' | 'name' | 'transfer_batch'> & { nickname?: string; files?: ResendDraft['files'] }) | null>(null);
@@ -212,7 +217,7 @@ function App() {
             if (listener) void listener.then(unlisten => unlisten(), () => undefined);
         };
     }, [refreshSharedFiles]);
-    const [view, setView] = useState<'devices' | 'history'>('devices');
+    const [view, setView] = useState<(typeof views)[number]['id']>('devices');
     const [historyVisited, setHistoryVisited] = useState(false);
     const requestedView = useRef(view);
     const [sentCount, setSentCount] = useState(0);
@@ -383,11 +388,7 @@ function App() {
 
             <main>
                 <div className="heading">
-                    <h1>
-                        {view === 'devices'
-                            ? 'Device discovery'
-                            : 'Transfer history'}
-                    </h1>
+                    <h1>{views.find(item => item.id === view)?.title}</h1>
                     {view === 'devices' && (
                         <p>
                             Find devices and share files on your local network.
@@ -404,20 +405,10 @@ function App() {
                     </div>
                 )}
                 <nav className="view-switch" aria-label="Airpeer views">
-                    <button
-                        type="button"
-                        aria-current={view === 'devices' ? 'page' : undefined}
-                        onClick={() => selectView('devices')}
-                    >
-                        Devices
-                    </button>
-                    <button
-                        type="button"
-                        aria-current={view === 'history' ? 'page' : undefined}
-                        onClick={() => selectView('history')}
-                    >
-                        History
-                    </button>
+                    {views.map(({ id, label }) => (
+                        <button type="button" key={id} aria-current={view === id ? 'page' : undefined}
+                            onClick={() => selectView(id)}>{label}</button>
+                    ))}
                 </nav>
                 <ReceiveProgress receiving={transfers?.receiving ?? null} notify={notify} />
                 {historyVisited && (
