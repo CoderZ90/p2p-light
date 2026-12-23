@@ -664,7 +664,7 @@ export function SendTransfer({
                     {trust?.mode === 'remembered' &&
                         <p className="paired-status"><span className="symbol" aria-hidden="true">check</span> Paired device. Ready to send.</p>}
                     {trust?.mode === 'changed' &&
-                        <p className="transfer-error" role="alert">This device’s identity changed. Verify it in person before using Paired devices to forget it and pair again.</p>}
+                        <p className="transfer-error" role="alert">This device’s identity changed. Verify it in person before forgetting it in Settings and pairing again.</p>}
                     {trust?.mode === 'code' && <>
                     <div className="code-label">
                         <label htmlFor="peer-code">Receiver’s six-digit code</label>

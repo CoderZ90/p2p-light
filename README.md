@@ -177,7 +177,7 @@ sequenceDiagram
     end
 ```
 
-For remembered devices, later sends use the saved high-entropy credential instead of asking for another six-digit code. A changed certificate fingerprint blocks the send. Remembering a device is not permission to write files automatically; the receiver still approves every transfer. Pairings can be revoked from **Paired devices**.
+For remembered devices, later sends use the saved high-entropy credential instead of asking for another six-digit code. A changed certificate fingerprint blocks the send. Remembering a device is not permission to write files automatically; the receiver still approves every transfer. Pairings can be revoked from **Settings → Paired devices**.
 
 ### 4. Sending and receiving files
 
@@ -361,7 +361,7 @@ A socket failure clears the stale registry and starts a fresh session. Airpeer c
 
 The receiver keeps a TLS identity in its per-user Airpeer data directory. Discovery advertises its certificate fingerprint and transfer port. The first send pins the presented certificate and uses the six-digit code in a SPAKE2 exchange bound to that fingerprint. Airpeer limits a code to twelve handshake attempts and a ten-minute lifetime. Open **Device ID** for a fresh code after it expires or reaches its attempt limit.
 
-If both sides choose to remember the pairing, Airpeer derives a separate high-entropy credential from that first exchange and saves it locally. On later sends, the app checks the stored fingerprint and proves possession of the saved credential. It uses TLS 1.3 for offers and files, and the receiver still approves each send. A changed fingerprint blocks the send. Use **Paired devices** to forget a pairing, even while the other PC is offline.
+If both sides choose to remember the pairing, Airpeer derives a separate high-entropy credential from that first exchange and saves it locally. On later sends, the app checks the stored fingerprint and proves possession of the saved credential. It uses TLS 1.3 for offers and files, and the receiver still approves each send. A changed fingerprint blocks the send. Use **Settings → Paired devices** to forget a pairing, even while the other PC is offline.
 
 An offer carries filenames and byte counts. The sender reads each active file in 64 KiB chunks. The receiver streams to temporary files in the approved destination folder, checks the exact byte counts, and commits each file without overwriting anything. Each instance handles one incoming batch and one outgoing batch at a time. The interface loads only the selected file preview.
 
