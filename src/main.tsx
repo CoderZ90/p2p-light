@@ -13,10 +13,10 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Star, Volume2, VolumeX } from 'lucide-react';
 import { UpdatePrompt } from './update-prompt';
-import { AccentPicker } from './accent';
 import { DirectConnect } from './direct-connect';
 import { PairedDevices, usePairedPreferences } from './paired-devices';
 import { BackgroundReceiving } from './background-receiving';
+import { Settings, type Theme } from './settings';
 import { useReceiveSound } from './receive-sound';
 import {
     DeviceCode,
@@ -225,7 +225,7 @@ function App() {
     const [toast, setToast] = useState<(Notice & { id: number }) | null>(null);
     const lastNotice = useRef<string | null>(null);
     const toastId = useRef(0);
-    const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const [theme, setTheme] = useState<Theme>(() => {
         try {
             return localStorage.getItem('airmesh-theme') === 'light'
                 ? 'light'
@@ -397,38 +397,7 @@ function App() {
                         revision={`${historyRevision}:${sentCount}`}
                     />
                 )}
-                <div className="settings" hidden={view !== 'settings'}>
-                    <section className="nearby settings-section" aria-labelledby="appearance-title">
-                        <div className="section-head"><h2 id="appearance-title">Appearance</h2></div>
-                <div className="appearance">
-                    <AccentPicker />
-                    <div
-                        className="theme-control"
-                        role="group"
-                        aria-label="Appearance"
-                    >
-                        <button
-                            type="button"
-                            aria-label="Dark theme"
-                            title="Dark theme"
-                            aria-pressed={theme === 'dark'}
-                            onClick={event => selectTheme('dark', event.currentTarget)}
-                        >
-                            <Symbol name="dark_mode" />
-                        </button>
-                        <button
-                            type="button"
-                            aria-label="Light theme"
-                            title="Light theme"
-                            aria-pressed={theme === 'light'}
-                            onClick={event => selectTheme('light', event.currentTarget)}
-                        >
-                            <Symbol name="light_mode" />
-                        </button>
-                    </div>
-                </div>
-                    </section>
-                </div>
+                <Settings visible={view === 'settings'} theme={theme} selectTheme={selectTheme} />
                 <div className="workspace" hidden={view !== 'devices'}>
                     <section className="identity" aria-labelledby="local-title">
                         <h2 id="local-title">This device</h2>
