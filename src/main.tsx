@@ -183,6 +183,7 @@ function displayDeviceName(name: string) {
 const views = [
     { id: 'devices', label: 'Devices', title: 'Device discovery' },
     { id: 'history', label: 'History', title: 'Transfer history' },
+    { id: 'settings', label: 'Settings', title: 'Settings' },
 ] as const;
 
 function App() {
@@ -287,6 +288,7 @@ function App() {
 
     function selectView(next: typeof view) {
         if (next === requestedView.current) return;
+        const forward = views.findIndex(item => item.id === next) > views.findIndex(item => item.id === requestedView.current);
         requestedView.current = next;
         if (next === 'history') setHistoryVisited(true);
         if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches ||
@@ -295,7 +297,7 @@ function App() {
             return;
         }
         document.startViewTransition({
-            types: ['airpeer-view', next === 'history' ? 'forward' : 'back'],
+            types: ['airpeer-view', forward ? 'forward' : 'back'],
             update: () => {
                 if (next === requestedView.current) flushSync(() => setView(next));
             },
@@ -352,37 +354,12 @@ function App() {
                     Airpeer
                 </div>
                 <div className="appearance">
-                    <AccentPicker />
                     <button type="button" className="transfer-button subtle"
                         aria-label="Receive completion sound" aria-pressed={soundEnabled}
                         title={soundEnabled ? 'Mute receive sound' : 'Unmute receive sound'}
                         onClick={toggleReceiveSound}>
                         {soundEnabled ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
                     </button>
-                    <div
-                        className="theme-control"
-                        role="group"
-                        aria-label="Appearance"
-                    >
-                        <button
-                            type="button"
-                            aria-label="Dark theme"
-                            title="Dark theme"
-                            aria-pressed={theme === 'dark'}
-                            onClick={event => selectTheme('dark', event.currentTarget)}
-                        >
-                            <Symbol name="dark_mode" />
-                        </button>
-                        <button
-                            type="button"
-                            aria-label="Light theme"
-                            title="Light theme"
-                            aria-pressed={theme === 'light'}
-                            onClick={event => selectTheme('light', event.currentTarget)}
-                        >
-                            <Symbol name="light_mode" />
-                        </button>
-                    </div>
                 </div>
             </header>
 
@@ -420,6 +397,38 @@ function App() {
                         revision={`${historyRevision}:${sentCount}`}
                     />
                 )}
+                <div className="settings" hidden={view !== 'settings'}>
+                    <section className="nearby settings-section" aria-labelledby="appearance-title">
+                        <div className="section-head"><h2 id="appearance-title">Appearance</h2></div>
+                <div className="appearance">
+                    <AccentPicker />
+                    <div
+                        className="theme-control"
+                        role="group"
+                        aria-label="Appearance"
+                    >
+                        <button
+                            type="button"
+                            aria-label="Dark theme"
+                            title="Dark theme"
+                            aria-pressed={theme === 'dark'}
+                            onClick={event => selectTheme('dark', event.currentTarget)}
+                        >
+                            <Symbol name="dark_mode" />
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Light theme"
+                            title="Light theme"
+                            aria-pressed={theme === 'light'}
+                            onClick={event => selectTheme('light', event.currentTarget)}
+                        >
+                            <Symbol name="light_mode" />
+                        </button>
+                    </div>
+                </div>
+                    </section>
+                </div>
                 <div className="workspace" hidden={view !== 'devices'}>
                     <section className="identity" aria-labelledby="local-title">
                         <h2 id="local-title">This device</h2>

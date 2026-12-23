@@ -662,14 +662,14 @@ code {
   margin-top: 2px;
 }
 
-:is(.workspace, .history)[hidden] {
+:is(.workspace, .history, .settings)[hidden] {
   display: none;
 }
 .view-switch {
   position: relative;
   isolation: isolate;
   display: inline-grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 3px;
   margin-bottom: 16px;
   padding: 4px;
@@ -682,13 +682,17 @@ code {
   z-index: -1;
   inset-block: 4px;
   inset-inline-start: 4px;
-  width: calc((100% - 11px) / 2);
+  width: calc((100% - 14px) / 3);
   border-radius: 100px 24px 24px 100px;
   background: var(--identity);
   transition: transform 300ms var(--spring), border-radius 280ms ease;
 }
-.view-switch:has(button:last-child[aria-current])::before {
+.view-switch:has(button:nth-child(2)[aria-current])::before {
   transform: translateX(calc(100% + 3px));
+  border-radius: 24px;
+}
+.view-switch:has(button:last-child[aria-current])::before {
+  transform: translateX(calc(200% + 6px));
   border-radius: 24px 100px 100px 24px;
 }
 .view-switch button {
