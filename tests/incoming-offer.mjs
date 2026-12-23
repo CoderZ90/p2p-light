@@ -313,6 +313,9 @@ window.addEventListener('load', async () => {
         button('Continue to send').click();
         await waitFor(() => document.querySelector('dialog[aria-labelledby="send-title"]'));
         if (checkedLink !== sampleConnection) throw new Error('QR connect did not preserve the pinned link');
+        const pickerLayout = await waitFor(() => document.querySelector(android ? '.mobile-picker' : '.drop-zone'));
+        if (android ? document.querySelector('.drop-zone') : pickerLayout.offsetHeight < 94)
+            throw new Error('Incorrect file picker layout for this platform');
         (await waitFor(() => {
             const choose = button('Choose files');
             return choose && !choose.disabled && choose;
