@@ -2,15 +2,18 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { AccentPicker } from './accent';
 
 import { PairedDevices, usePairedPreferences } from './paired-devices';
+import { BackgroundReceiving } from './background-receiving';
+import { isAndroid, type Notice } from './transfers';
 export type Theme = 'dark' | 'light';
 
-export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSound, transferAvailable, pairedPreferences }: {
+export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSound, transferAvailable, pairedPreferences, notify }: {
     visible: boolean;
     theme: Theme;
     soundEnabled: boolean;
     toggleSound: () => void;
     transferAvailable: boolean;
     pairedPreferences: ReturnType<typeof usePairedPreferences>;
+    notify: (notice: Notice) => void;
     selectTheme: (theme: Theme, button: HTMLButtonElement) => void;
 }) {
     return (
@@ -38,6 +41,12 @@ export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSoun
                         {soundEnabled ? 'On' : 'Off'}
                     </button>
                 </div>
+                {isAndroid && transferAvailable && visible && (
+                    <div className="settings-row">
+                        <p>Get notified about incoming transfers while Airpeer is in the background.</p>
+                        <BackgroundReceiving notify={notify} />
+                    </div>
+                )}
             </section>
             {transferAvailable && visible && (
                 <section className="nearby settings-section" aria-labelledby="pairing-title">

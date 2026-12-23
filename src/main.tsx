@@ -15,7 +15,6 @@ import { Star } from 'lucide-react';
 import { UpdatePrompt } from './update-prompt';
 import { DirectConnect } from './direct-connect';
 import { usePairedPreferences } from './paired-devices';
-import { BackgroundReceiving } from './background-receiving';
 import { Settings, type Theme } from './settings';
 import { useReceiveSound } from './receive-sound';
 import {
@@ -391,7 +390,7 @@ function App() {
                 )}
                 <Settings visible={view === 'settings'} theme={theme} selectTheme={selectTheme}
                     soundEnabled={soundEnabled} toggleSound={toggleReceiveSound}
-                    transferAvailable={Boolean(local?.transfer_port)} pairedPreferences={pairedPreferences} />
+                    transferAvailable={Boolean(local?.transfer_port)} pairedPreferences={pairedPreferences} notify={notify} />
                 <div className="workspace" hidden={view !== 'devices'}>
                     <section className="identity" aria-labelledby="local-title">
                         <h2 id="local-title">This device</h2>
@@ -417,7 +416,6 @@ function App() {
                                 />
                             )}
                             {local?.transfer_port && !resending && <DirectConnect connect={setSelected} />}
-                            {isAndroid && local?.transfer_port && <BackgroundReceiving notify={notify} />}
                         </div>
                         {transfers?.error && (
                             <p className="transfer-error" role="status">
