@@ -549,6 +549,7 @@ function App() {
                 <IncomingOffer
                     key={transfers.offer.id}
                     offer={transfers.offer}
+                    receiveFolder={receiveFolder.folder}
                     notify={notify}
                 />
             )}

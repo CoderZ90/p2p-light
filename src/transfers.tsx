@@ -243,9 +243,11 @@ function rememberedDuplicateChoice(): DuplicateChoice | undefined {
 
 export function IncomingOffer({
     offer,
+    receiveFolder,
     notify,
 }: {
     offer: Offer;
+    receiveFolder: string | null;
     notify: Notify;
 }) {
     const [action, setAction] = useState<'accept' | 'decline' | null>(null);
@@ -255,35 +257,7 @@ export function IncomingOffer({
     const [preferred] = useState(rememberedDuplicateChoice);
     const [duplicates, setDuplicates] = useState<DuplicateChoice>(preferred ?? (isAndroid ? 'keep' : 'choose'));
     const [rememberDuplicates, setRememberDuplicates] = useState(Boolean(preferred));
-
-    const [receiveFolder, setReceiveFolder] = useState<string | null>(null);
-    const [rememberFolder, setRememberFolder] = useState(false);
-
-    useEffect(() => {
-        if (isAndroid) return;
-        let active = true;
-        void invoke<string | null>('saved_receive_folder').then(
-            folder => { if (active) setReceiveFolder(folder); },
-            () => undefined,
-        );
-        return () => { active = false; };
-    }, []);
-
-    const [forgettingFolder, setForgettingFolder] = useState(false);
-    const choosingLocation = action !== null || forgettingFolder;
-
-    async function forgetFolder() {
-        setForgettingFolder(true);
-        try {
-            await invoke('forget_receive_folder');
-            setReceiveFolder(null);
-            setFailure('');
-        } catch (error) {
-            setFailure(String(error));
-        } finally {
-            setForgettingFolder(false);
-        }
-    }
+    const choosingLocation = action !== null;
 
     async function decide(accept: boolean, useSavedFolder = false) {
         if (choosingLocation) return;
@@ -299,7 +273,6 @@ export function IncomingOffer({
                     ...(!isAndroid && {
                         keepBoth: accept && duplicates === 'keep',
                         useSavedFolder: accept && useSavedFolder,
-                        rememberFolder: accept && !useSavedFolder && rememberFolder,
                     }),
                 })
             ) {
@@ -340,22 +313,11 @@ export function IncomingOffer({
             {multiple && <ul className="batch-list" aria-label="Incoming files">
                 {offer.files.map(file => <li key={file.filename}><span>{file.filename}</span><small>{fileSize(file.size)}</small></li>)}
             </ul>}
-            {!isAndroid && (
-                <fieldset className="duplicate-policy receive-folder" disabled={choosingLocation}>
-                    <legend>Receive folder</legend>
-                    {receiveFolder && <>
-                        <p>Save to <strong className="receive-folder-path">{receiveFolder}</strong></p>
-                        <p>Saving here keeps both files if their names conflict.</p>
-                        <button type="button" className="transfer-button subtle" onClick={() => void forgetFolder()}>
-                            Forget saved folder
-                        </button>
-                    </>}
-                    <label className="pairing-choice">
-                        <input type="checkbox" checked={rememberFolder}
-                            onChange={event => setRememberFolder(event.currentTarget.checked)} />
-                        <span>{receiveFolder ? 'Remember a different folder if chosen' : 'Remember the folder I choose'}</span>
-                    </label>
-                </fieldset>
+            {!isAndroid && receiveFolder && (
+                <div className="duplicate-policy receive-folder">
+                    <p>Save to <strong className="receive-folder-path">{receiveFolder}</strong></p>
+                    <p>Saving here keeps both files if their names conflict.</p>
+                </div>
             )}
             {isAndroid && <p>Find received files in History and save a copy using Android’s Files picker.</p>}
             <fieldset className="duplicate-policy" disabled={choosingLocation}>
