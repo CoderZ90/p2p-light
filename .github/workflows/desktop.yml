@@ -8,7 +8,7 @@ permissions:
 
 jobs:
     macos:
-        runs-on: macos-15
+        runs-on: macos-15-intel
         steps:
             - uses: actions/checkout@v5
               with:
@@ -21,11 +21,15 @@ jobs:
               with:
                   bun-version: 1.4.5
             - uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: aarch64-apple-darwin
             - run: bun install --frozen-lockfile
             - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-            - run: bun run tauri build --ci --bundles dmg -- --locked
+            - run: bun run tauri build --ci --target aarch64-apple-darwin --bundles dmg -- --locked
+            - name: Verify the Apple Silicon binary
+              run: test "$(lipo -archs src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Airpeer.app/Contents/MacOS/airpeer)" = arm64
             - uses: actions/upload-artifact@v4
               with:
-                  name: Airpeer-macos-15
-                  path: src-tauri/target/release/bundle/dmg/*.dmg
+                  name: Airpeer-macos-cross-arm64
+                  path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
                   if-no-files-found: error
