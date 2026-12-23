@@ -95,6 +95,7 @@ window.__TAURI_INTERNALS__ = {
             return true;
         }
         if (command === 'saved_receive_folder') return receiveFolder;
+        if (command === 'choose_receive_folder') return receiveFolder = '/fixture/inbox';
         if (command === 'forget_receive_folder') receiveFolder = null;
         if (command === 'stage_history_send') {
             resendRequest = args;
@@ -207,30 +208,42 @@ window.addEventListener('load', async () => {
         keep.click();
         if (!keep.checked) throw new Error('Keep both is unavailable');
         skip.click();
-        choices.querySelector('input[type=checkbox]').click();
         (await waitFor(() => button(android ? 'Accept' : 'Accept and choose folder'))).click();
         if (accepted?.offerId !== 'keep-both' || accepted.skipIdentical !== true || accepted.keepBoth) throw new Error('The incoming choice did not reach the save command');
         await waitFor(() => !document.querySelector('#incoming-title'));
+        if (localStorage.getItem('airpeer-duplicate-choice')) throw new Error('One-time choices changed preferences');
+        button('Settings').click();
+        const duplicateDefault = await waitFor(() => document.querySelector('.settings:not([hidden]) select'));
+        duplicateDefault.value = 'skip';
+        duplicateDefault.dispatchEvent(new Event('change', { bubbles: true }));
+        await waitFor(() => localStorage.getItem('airpeer-duplicate-choice') === 'skip');
         offer = { id: 'remembered-duplicate', sender: 'Another device', filename: 'test.txt', size: 1,
             files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false };
         const remembered = await waitFor(() => document.querySelector('.duplicate-policy:not(.receive-folder)'));
-        if (remembered.querySelector('input[type=radio]:checked') !== [...remembered.querySelectorAll('input[type=radio]')].at(-1) ||
-            !remembered.querySelector('input[type=checkbox]').checked) throw new Error('Duplicate handling was not preselected');
+        if (remembered.querySelector('input[type=radio]:checked') !== [...remembered.querySelectorAll('input[type=radio]')].at(-1))
+            throw new Error('Duplicate handling was not preselected');
         (await waitFor(() => button('Decline'))).click();
         await waitFor(() => !document.querySelector('#incoming-title'));
         if (!android) {
-            receiveFolder = '/fixture/inbox';
+            (await waitFor(() => button('Choose folder'))).click();
+            await waitFor(() => document.querySelector('.settings .receive-folder-path')?.textContent === '/fixture/inbox');
             offer = { id: 'saved-folder', sender: 'Another device', filename: 'test.txt', size: 1,
                 files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false };
             (await waitFor(() => button('Accept and save here'))).click();
             await waitFor(() => accepted?.offerId === 'saved-folder' && !document.querySelector('#incoming-title'));
-            if (!accepted.useSavedFolder || accepted.rememberFolder) throw new Error('Remembered folder was not used');
+            if (!accepted.useSavedFolder) throw new Error('Remembered folder was not used');
             offer = { id: 'override-folder', sender: 'Another device', filename: 'test.txt', size: 1,
                 files: [{ filename: 'test.txt', size: 1 }], sender_verified: true, can_remember: false };
             (await waitFor(() => button('Choose another location'))).click();
             await waitFor(() => accepted?.offerId === 'override-folder' && !document.querySelector('#incoming-title'));
-            if (accepted.useSavedFolder || accepted.rememberFolder) throw new Error('Folder override did not stay one-time');
+            if (accepted.useSavedFolder || receiveFolder !== '/fixture/inbox') throw new Error('Folder override did not stay one-time');
+            button('Forget saved folder').click();
+            await waitFor(() => !button('Forget saved folder') && receiveFolder === null);
+        } else if (button('Choose folder')) {
+            throw new Error('Desktop receive folder control appeared on Android');
         }
+        button('Devices').click();
+        await waitFor(() => document.querySelector('.workspace:not([hidden])'));
         const vpnPeer = await waitFor(() => document.querySelector('button[aria-label="Send to VPN laptop"]'));
         if (!vpnPeer.closest('li').querySelector('.platform').textContent.includes('VPN') ||
             !button('Direct connection')) throw new Error('VPN peers or the manual fallback are missing');
