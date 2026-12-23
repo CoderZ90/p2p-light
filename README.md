@@ -221,7 +221,7 @@ The sender reads active files in 64 KiB chunks. The receiver writes the incoming
 
 The interface displays transfer progress, speed and estimated time remaining. Completed transfers appear in local history, where received file locations can be reopened. Android keeps received files in app storage until a copy is exported through History.
 
-On desktop, select **Remember the folder I choose** when approving a transfer. Later, select **Accept and save here** to use that folder, **Choose another location** for this transfer, or **Forget saved folder** to clear the preference. Each incoming transfer still requires your approval.
+On desktop, open **Settings → Receiving** to choose or forget a saved receive folder. When a transfer arrives, select **Accept and save here** or **Choose another location** for that transfer. Each incoming transfer still requires your approval.
 
 In desktop History, use **Send again** on a sent file or **Send batch again** on a batch. When the original recipient is online, Airpeer queues the available original files for your review. Files sent before this feature was added do not have enough information to reopen the original draft.
 

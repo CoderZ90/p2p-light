@@ -1,4 +1,4 @@
-// Run npm run build, then set AIRPEER_TEST_CHROME to a Chromium executable.
+// Run bun run build, then set AIRPEER_TEST_CHROME to a Chromium executable.
 import { spawn } from 'node:child_process';
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
