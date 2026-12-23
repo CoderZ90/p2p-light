@@ -135,6 +135,25 @@
   --dialog-shadow: color-mix(in srgb, var(--ink) 24%, transparent);
 }
 
+:root[data-theme='monochrome'] {
+  --base: #101010;
+  --surface: #202020;
+  --well: #171717;
+  --row: #2d2d2d;
+  --ink: #fafafa;
+  --muted: #c4c4c4;
+  --outline: #787878;
+  --primary: #fff;
+  --on-primary: #121212;
+  --identity: #343434;
+  --on-identity: #fff;
+  --identity-muted: #d1d1d1;
+  --secondary: #404040;
+  --on-secondary: #fff;
+  --error: #e8e8e8;
+  --on-error: #171717;
+}
+
 body {
   margin: 0;
   background: var(--base);
