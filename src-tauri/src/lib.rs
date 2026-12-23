@@ -434,6 +434,42 @@ async fn saved_receive_folder(app: tauri::AppHandle) -> Result<Option<PathBuf>, 
 
 #[cfg(desktop)]
 #[tauri::command]
+async fn choose_receive_folder(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<Option<PathBuf>, String> {
+    let mut dialog = rfd::AsyncFileDialog::new()
+        .set_parent(&window)
+        .set_title("Choose where to save incoming files");
+    if let Some(folder) = saved_receive_folder(app.clone())
+        .await
+        .ok()
+        .flatten()
+        .filter(|path| path.is_absolute() && path.is_dir())
+    {
+        dialog = dialog.set_directory(folder);
+    }
+    let Some(location) = dialog.pick_folder().await else {
+        return Ok(None);
+    };
+    let folder = location.path().to_owned();
+    if !folder.is_absolute()
+        || folder.to_str().is_none()
+        || !tokio::fs::metadata(&folder).await.is_ok_and(|item| item.is_dir())
+    {
+        return Err("Choose an available receive folder.".into());
+    }
+    let config = receive_folder_config(&app)?;
+    tokio::task::spawn_blocking(move || {
+        receive_folder::save(&config, &folder).map(|()| Some(folder))
+    })
+    .await
+    .map_err(|_| "Could not remember this receive folder.")?
+    .map_err(|_| "Could not remember this receive folder.".into())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
 async fn forget_receive_folder(app: tauri::AppHandle) -> Result<(), String> {
     let config = receive_folder_config(&app)?;
     tokio::task::spawn_blocking(move || receive_folder::clear(&config))
@@ -747,6 +783,8 @@ pub fn run() {
             decide_transfer,
             #[cfg(desktop)]
             saved_receive_folder,
+            #[cfg(desktop)]
+            choose_receive_folder,
             #[cfg(desktop)]
             forget_receive_folder,
             #[cfg(target_os = "android")]
