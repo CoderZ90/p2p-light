@@ -182,6 +182,14 @@ async function waitFor(find) {
 }
 window.addEventListener('load', async () => {
     try {
+        if (sessionStorage.getItem('verify-monochrome-reload')) {
+            await waitFor(() => document.querySelector('.brand-mark'));
+            if (document.documentElement.dataset.theme !== 'monochrome' || document.documentElement.dataset.accent !== 'ocean') {
+                throw new Error('Theme or accent preference did not survive reload');
+            }
+            document.documentElement.dataset.test = 'pass';
+            return;
+        }
         let dialog;
         for (let i = 0; i < 20 && !dialog; i++) {
             await delay(25);
@@ -409,7 +417,9 @@ window.addEventListener('load', async () => {
         await waitFor(() => document.querySelector('button[aria-label="' + fileAction + ' for test updated (1).txt"]'));
         if (historyReads !== 2) throw new Error('A completed transfer should refresh cached History once');
 
-        button('Accent').click();
+        if ([...document.querySelectorAll('.toolbar button')].length) throw new Error('Settings controls remained in the toolbar');
+        button('Settings').click();
+        await waitFor(() => document.querySelector('.settings:not([hidden])'));
         (await waitFor(() => button('Ocean'))).click();
         await waitFor(() => document.documentElement.dataset.accent === 'ocean');
         const logo = document.querySelector('.brand-mark');
@@ -422,8 +432,6 @@ window.addEventListener('load', async () => {
         if (normalizedLogo !== canvasColor.fillStyle || !['#a9d4ff', '#22598a'].includes(normalizedLogo)) {
             throw new Error('Logo did not use the Ocean accent');
         }
-        button('Done').click();
-        await waitFor(() => !document.querySelector('dialog'));
         const currentTheme = document.documentElement.dataset.theme;
         const otherTheme = currentTheme === 'dark' ? 'Light theme' : 'Dark theme';
         document.querySelector('button[aria-label="' + otherTheme + '"]').click();
@@ -434,7 +442,14 @@ window.addEventListener('load', async () => {
         document.querySelector('button[aria-label="' + otherTheme + '"]').click();
         await delay(550);
         await waitFor(() => document.querySelector('button[aria-label="' + otherTheme + '"][aria-pressed="true"]'));
-        if (android && document.documentElement.clientWidth !== 390) throw new Error('Android layout did not use the mobile viewport');
+        const monochrome = document.querySelector('button[aria-label="Black & white theme"]');
+        monochrome.click();
+        await waitFor(() => document.documentElement.dataset.theme === 'monochrome');
+        if (primaryColor() !== '#fff' || button('Ocean')) throw new Error('Monochrome kept a colored accent');
+        if (localStorage.getItem('airmesh-theme') !== 'monochrome' ||
+            localStorage.getItem('airmesh-accent') !== 'ocean') throw new Error('Appearance preferences were not saved independently');
+        if (android && (document.documentElement.clientWidth !== 390 ||
+            document.documentElement.scrollWidth !== 390)) throw new Error('Android Settings overflows the mobile viewport');
         if (!android) {
             if (updateChecks !== 0) throw new Error('Desktop checked for updates before close');
             const close = await waitFor(() => callbacks.get(closeListener));
@@ -451,7 +466,8 @@ window.addEventListener('load', async () => {
             button('Skip and close').click();
             await waitFor(() => windowDestroys === 1);
         }
-        document.documentElement.dataset.test = 'pass';
+        sessionStorage.setItem('verify-monochrome-reload', 'true');
+        location.reload();
     } catch (error) {
         document.documentElement.dataset.test = String(error);
     }
@@ -582,7 +598,7 @@ try {
                 );
             console.log(
                 profile +
-                    ' passed duplicate preferences, favorites, QR connect, batch actions, and theme switching.',
+                    ' passed Settings, duplicate preferences, favorites, QR connect, batch actions, and theme persistence.',
             );
         } finally {
             socket?.close();
