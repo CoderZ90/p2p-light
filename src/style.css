@@ -852,6 +852,58 @@ code {
   }
 }
 
+.settings {
+  display: grid;
+  max-width: 780px;
+  gap: 14px;
+}
+.nearby.settings-section {
+  min-height: 0;
+  gap: 8px;
+}
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--row);
+  overflow-wrap: anywhere;
+}
+.settings-row > div:first-child,
+.settings-row > p {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.settings-row > span,
+.settings-row strong {
+  font-weight: 620;
+}
+.settings-row p {
+  color: var(--muted);
+  margin: 0;
+}
+.settings-row strong + p {
+  margin-top: 3px;
+}
+.settings-row select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  background: var(--well);
+  color: var(--ink);
+}
+.settings-actions,
+.transfer-button.settings-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .appearance {
   display: flex;
   align-items: center;
