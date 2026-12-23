@@ -1,10 +1,13 @@
+import { Volume2, VolumeX } from 'lucide-react';
 import { AccentPicker } from './accent';
 
 export type Theme = 'dark' | 'light';
 
-export function Settings({ visible, theme, selectTheme }: {
+export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSound }: {
     visible: boolean;
     theme: Theme;
+    soundEnabled: boolean;
+    toggleSound: () => void;
     selectTheme: (theme: Theme, button: HTMLButtonElement) => void;
 }) {
     return (
@@ -21,6 +24,17 @@ export function Settings({ visible, theme, selectTheme }: {
                     </div>
                 </div>
                 <AccentPicker visible />
+            </section>
+            <section className="nearby settings-section" aria-labelledby="receiving-title">
+                <div className="section-head"><h2 id="receiving-title">Receiving</h2></div>
+                <div className="settings-row">
+                    <span>Receive completion sound</span>
+                    <button type="button" className="transfer-button subtle settings-toggle"
+                        aria-label="Receive completion sound" aria-pressed={soundEnabled} onClick={toggleSound}>
+                        {soundEnabled ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
+                        {soundEnabled ? 'On' : 'Off'}
+                    </button>
+                </div>
             </section>
         </div>
     );

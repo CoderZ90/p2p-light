@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Star, Volume2, VolumeX } from 'lucide-react';
+import { Star } from 'lucide-react';
 import { UpdatePrompt } from './update-prompt';
 import { DirectConnect } from './direct-connect';
 import { PairedDevices, usePairedPreferences } from './paired-devices';
@@ -353,14 +353,6 @@ function App() {
                     </svg>
                     Airpeer
                 </div>
-                <div className="appearance">
-                    <button type="button" className="transfer-button subtle"
-                        aria-label="Receive completion sound" aria-pressed={soundEnabled}
-                        title={soundEnabled ? 'Mute receive sound' : 'Unmute receive sound'}
-                        onClick={toggleReceiveSound}>
-                        {soundEnabled ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
-                    </button>
-                </div>
             </header>
 
             <main>
@@ -397,7 +389,8 @@ function App() {
                         revision={`${historyRevision}:${sentCount}`}
                     />
                 )}
-                <Settings visible={view === 'settings'} theme={theme} selectTheme={selectTheme} />
+                <Settings visible={view === 'settings'} theme={theme} selectTheme={selectTheme}
+                    soundEnabled={soundEnabled} toggleSound={toggleReceiveSound} />
                 <div className="workspace" hidden={view !== 'devices'}>
                     <section className="identity" aria-labelledby="local-title">
                         <h2 id="local-title">This device</h2>
