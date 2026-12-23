@@ -6,7 +6,7 @@ import { BackgroundReceiving } from './background-receiving';
 import { PairedDevices, usePairedPreferences } from './paired-devices';
 import { duplicatePreferenceKey, isAndroid, rememberedDuplicateChoice, type DuplicateChoice, type Notice } from './transfers';
 
-export type Theme = 'dark' | 'light';
+export type Theme = 'dark' | 'light' | 'monochrome';
 
 export function useReceiveFolder() {
     const [folder, setFolder] = useState<string | null>(null);
@@ -77,13 +77,13 @@ export function Settings({
                 <div className="settings-row">
                     <span id="theme-label">Theme</span>
                     <div className="theme-control" role="group" aria-labelledby="theme-label">
-                        {([['dark', 'Dark'], ['light', 'Light']] as const).map(([value, label]) => (
+                        {([['dark', 'Dark'], ['light', 'Light'], ['monochrome', 'Black & white']] as const).map(([value, label]) => (
                             <button key={value} type="button" aria-label={label + ' theme'} aria-pressed={theme === value}
                                 onClick={event => selectTheme(value, event.currentTarget)}>{label}</button>
                         ))}
                     </div>
                 </div>
-                <AccentPicker visible />
+                <AccentPicker visible={theme !== 'monochrome'} />
             </section>
             <section className="nearby settings-section" aria-labelledby="receiving-title">
                 <div className="section-head"><h2 id="receiving-title">Receiving</h2></div>

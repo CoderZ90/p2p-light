@@ -227,9 +227,8 @@ function App() {
     const toastId = useRef(0);
     const [theme, setTheme] = useState<Theme>(() => {
         try {
-            return localStorage.getItem('airmesh-theme') === 'light'
-                ? 'light'
-                : 'dark';
+            const stored = localStorage.getItem('airmesh-theme');
+            return stored === 'light' || stored === 'monochrome' ? stored : 'dark';
         } catch {
             return 'dark';
         }
@@ -248,7 +247,7 @@ function App() {
         }
         if (isTauri() && !isAndroid)
             void getCurrentWindow()
-                .setTheme(theme)
+                .setTheme(theme === 'light' ? 'light' : 'dark')
                 .catch(() => {
                     // Native window theming is optional on the desktop platform.
                 });
