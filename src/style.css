@@ -1197,7 +1197,8 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  min-block-size: clamp(94px, 16vh, 112px);
+  padding: 16px 18px;
   border: 1px dashed var(--outline);
   border-radius: 24px;
   background: var(--well);
