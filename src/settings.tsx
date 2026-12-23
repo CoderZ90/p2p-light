@@ -1,13 +1,16 @@
 import { Volume2, VolumeX } from 'lucide-react';
 import { AccentPicker } from './accent';
 
+import { PairedDevices, usePairedPreferences } from './paired-devices';
 export type Theme = 'dark' | 'light';
 
-export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSound }: {
+export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSound, transferAvailable, pairedPreferences }: {
     visible: boolean;
     theme: Theme;
     soundEnabled: boolean;
     toggleSound: () => void;
+    transferAvailable: boolean;
+    pairedPreferences: ReturnType<typeof usePairedPreferences>;
     selectTheme: (theme: Theme, button: HTMLButtonElement) => void;
 }) {
     return (
@@ -36,6 +39,15 @@ export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSoun
                     </button>
                 </div>
             </section>
+            {transferAvailable && visible && (
+                <section className="nearby settings-section" aria-labelledby="pairing-title">
+                    <div className="section-head"><h2 id="pairing-title">Pairing</h2></div>
+                    <div className="settings-row">
+                        <p>Manage nicknames, favorites, and trusted devices.</p>
+                        <PairedDevices {...pairedPreferences} />
+                    </div>
+                </section>
+            )}
         </div>
     );
 }

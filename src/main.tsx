@@ -14,7 +14,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Star } from 'lucide-react';
 import { UpdatePrompt } from './update-prompt';
 import { DirectConnect } from './direct-connect';
-import { PairedDevices, usePairedPreferences } from './paired-devices';
+import { usePairedPreferences } from './paired-devices';
 import { BackgroundReceiving } from './background-receiving';
 import { Settings, type Theme } from './settings';
 import { useReceiveSound } from './receive-sound';
@@ -390,7 +390,8 @@ function App() {
                     />
                 )}
                 <Settings visible={view === 'settings'} theme={theme} selectTheme={selectTheme}
-                    soundEnabled={soundEnabled} toggleSound={toggleReceiveSound} />
+                    soundEnabled={soundEnabled} toggleSound={toggleReceiveSound}
+                    transferAvailable={Boolean(local?.transfer_port)} pairedPreferences={pairedPreferences} />
                 <div className="workspace" hidden={view !== 'devices'}>
                     <section className="identity" aria-labelledby="local-title">
                         <h2 id="local-title">This device</h2>
@@ -415,7 +416,6 @@ function App() {
                                     notify={notify}
                                 />
                             )}
-                            {local?.transfer_port && <PairedDevices {...pairedPreferences} />}
                             {local?.transfer_port && !resending && <DirectConnect connect={setSelected} />}
                             {isAndroid && local?.transfer_port && <BackgroundReceiving notify={notify} />}
                         </div>
