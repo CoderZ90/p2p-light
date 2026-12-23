@@ -15,7 +15,7 @@ import { Star } from 'lucide-react';
 import { UpdatePrompt } from './update-prompt';
 import { DirectConnect } from './direct-connect';
 import { usePairedPreferences } from './paired-devices';
-import { Settings, type Theme } from './settings';
+import { Settings, useReceiveFolder, type Theme } from './settings';
 import { useReceiveSound } from './receive-sound';
 import {
     DeviceCode,
@@ -218,6 +218,7 @@ function App() {
         };
     }, [refreshSharedFiles]);
     const [view, setView] = useState<(typeof views)[number]['id']>('devices');
+    const receiveFolder = useReceiveFolder();
     const [historyVisited, setHistoryVisited] = useState(false);
     const requestedView = useRef(view);
     const [sentCount, setSentCount] = useState(0);
@@ -390,7 +391,7 @@ function App() {
                 )}
                 <Settings visible={view === 'settings'} theme={theme} selectTheme={selectTheme}
                     soundEnabled={soundEnabled} toggleSound={toggleReceiveSound}
-                    transferAvailable={Boolean(local?.transfer_port)} pairedPreferences={pairedPreferences} notify={notify} />
+                    transferAvailable={Boolean(local?.transfer_port)} pairedPreferences={pairedPreferences} notify={notify} receiveFolder={receiveFolder} />
                 <div className="workspace" hidden={view !== 'devices'}>
                     <section className="identity" aria-labelledby="local-title">
                         <h2 id="local-title">This device</h2>

@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { Volume2, VolumeX } from 'lucide-react';
 import { AccentPicker } from './accent';
 
@@ -6,7 +8,43 @@ import { BackgroundReceiving } from './background-receiving';
 import { isAndroid, type Notice } from './transfers';
 export type Theme = 'dark' | 'light';
 
-export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSound, transferAvailable, pairedPreferences, notify }: {
+export function useReceiveFolder() {
+    const [folder, setFolder] = useState<string | null>(null);
+    const [busy, setBusy] = useState(isTauri() && !isAndroid);
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+        if (!isTauri() || isAndroid) return;
+        let active = true;
+        void invoke<string | null>('saved_receive_folder').then(
+            value => { if (active) setFolder(value); },
+            failure => { if (active) setError(String(failure)); },
+        ).finally(() => { if (active) setBusy(false); });
+        return () => { active = false; };
+    }, []);
+
+    async function update(action: 'choose_receive_folder' | 'forget_receive_folder') {
+        setBusy(true);
+        setError('');
+        try {
+            if (action === 'choose_receive_folder') {
+                const chosen = await invoke<string | null>(action);
+                if (chosen !== null) setFolder(chosen);
+            } else {
+                await invoke(action);
+                setFolder(null);
+            }
+        } catch (failure) {
+            setError(String(failure));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return { folder, busy, error, update };
+}
+
+export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSound, transferAvailable, pairedPreferences, notify, receiveFolder }: {
     visible: boolean;
     theme: Theme;
     soundEnabled: boolean;
@@ -14,6 +52,7 @@ export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSoun
     transferAvailable: boolean;
     pairedPreferences: ReturnType<typeof usePairedPreferences>;
     notify: (notice: Notice) => void;
+    receiveFolder: ReturnType<typeof useReceiveFolder>;
     selectTheme: (theme: Theme, button: HTMLButtonElement) => void;
 }) {
     return (
@@ -41,6 +80,21 @@ export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSoun
                         {soundEnabled ? 'On' : 'Off'}
                     </button>
                 </div>
+                {!isAndroid && isTauri() && (
+                    <div className="settings-row">
+                        <div>
+                            <strong>Receive folder</strong>
+                            <p className="receive-folder-path">{receiveFolder.folder ?? (receiveFolder.busy ? 'Loading…' : 'Choose a location for each transfer.')}</p>
+                            {receiveFolder.error && <p className="transfer-error" role="alert">{receiveFolder.error}</p>}
+                        </div>
+                        <div className="settings-actions">
+                            <button type="button" className="transfer-button subtle" disabled={receiveFolder.busy}
+                                onClick={() => void receiveFolder.update('choose_receive_folder')}>{receiveFolder.folder ? 'Change folder' : 'Choose folder'}</button>
+                            {receiveFolder.folder && <button type="button" className="transfer-button subtle" disabled={receiveFolder.busy}
+                                onClick={() => void receiveFolder.update('forget_receive_folder')}>Forget saved folder</button>}
+                        </div>
+                    </div>
+                )}
                 {isAndroid && transferAvailable && visible && (
                     <div className="settings-row">
                         <p>Get notified about incoming transfers while Airpeer is in the background.</p>
