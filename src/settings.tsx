@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { Volume2, VolumeX } from 'lucide-react';
 import { AccentPicker } from './accent';
-
-import { PairedDevices, usePairedPreferences } from './paired-devices';
 import { BackgroundReceiving } from './background-receiving';
-import { isAndroid, type Notice } from './transfers';
+import { PairedDevices, usePairedPreferences } from './paired-devices';
+import { duplicatePreferenceKey, isAndroid, rememberedDuplicateChoice, type DuplicateChoice, type Notice } from './transfers';
+
 export type Theme = 'dark' | 'light';
 
 export function useReceiveFolder() {
@@ -44,17 +44,32 @@ export function useReceiveFolder() {
     return { folder, busy, error, update };
 }
 
-export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSound, transferAvailable, pairedPreferences, notify, receiveFolder }: {
+export function Settings({
+    visible, theme, selectTheme, soundEnabled, toggleSound, receiveFolder, transferAvailable, pairedPreferences, notify,
+}: {
     visible: boolean;
     theme: Theme;
+    selectTheme: (theme: Theme, button: HTMLButtonElement) => void;
     soundEnabled: boolean;
     toggleSound: () => void;
+    receiveFolder: ReturnType<typeof useReceiveFolder>;
     transferAvailable: boolean;
     pairedPreferences: ReturnType<typeof usePairedPreferences>;
     notify: (notice: Notice) => void;
-    receiveFolder: ReturnType<typeof useReceiveFolder>;
-    selectTheme: (theme: Theme, button: HTMLButtonElement) => void;
 }) {
+    const [duplicates, setDuplicates] = useState(rememberedDuplicateChoice);
+    const [duplicateError, setDuplicateError] = useState(false);
+
+    function changeDuplicateChoice(choice: DuplicateChoice) {
+        try {
+            localStorage.setItem(duplicatePreferenceKey, choice);
+            setDuplicates(choice);
+            setDuplicateError(false);
+        } catch {
+            setDuplicateError(true);
+        }
+    }
+
     return (
         <div className="settings" hidden={!visible}>
             <section className="nearby settings-section" aria-labelledby="appearance-title">
@@ -80,6 +95,15 @@ export function Settings({ visible, theme, selectTheme, soundEnabled, toggleSoun
                         {soundEnabled ? 'On' : 'Off'}
                     </button>
                 </div>
+                <label className="settings-row">
+                    <span>If a filename already exists</span>
+                    <select value={duplicates} onChange={event => changeDuplicateChoice(event.currentTarget.value as DuplicateChoice)}>
+                        {!isAndroid && <option value="choose">Choose a different location</option>}
+                        <option value="keep">Keep both</option>
+                        <option value="skip">Skip identical files</option>
+                    </select>
+                </label>
+                {duplicateError && <p className="transfer-error" role="alert">Could not save the duplicate handling preference.</p>}
                 {!isAndroid && isTauri() && (
                     <div className="settings-row">
                         <div>

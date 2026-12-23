@@ -390,8 +390,8 @@ function App() {
                     />
                 )}
                 <Settings visible={view === 'settings'} theme={theme} selectTheme={selectTheme}
-                    soundEnabled={soundEnabled} toggleSound={toggleReceiveSound}
-                    transferAvailable={Boolean(local?.transfer_port)} pairedPreferences={pairedPreferences} notify={notify} receiveFolder={receiveFolder} />
+                    soundEnabled={soundEnabled} toggleSound={toggleReceiveSound} receiveFolder={receiveFolder}
+                    transferAvailable={Boolean(local?.transfer_port)} pairedPreferences={pairedPreferences} notify={notify} />
                 <div className="workspace" hidden={view !== 'devices'}>
                     <section className="identity" aria-labelledby="local-title">
                         <h2 id="local-title">This device</h2>

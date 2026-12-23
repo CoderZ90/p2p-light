@@ -231,14 +231,15 @@ export function ReceiveProgress({ receiving, notify }: {
         </section>
     );
 }
-type DuplicateChoice = 'choose' | 'keep' | 'skip';
-const duplicatePreferenceKey = 'airpeer-duplicate-choice';
+export type DuplicateChoice = 'choose' | 'keep' | 'skip';
+export const duplicatePreferenceKey = 'airpeer-duplicate-choice';
 
-function rememberedDuplicateChoice(): DuplicateChoice | undefined {
+export function rememberedDuplicateChoice(): DuplicateChoice {
     try {
         const choice = localStorage.getItem(duplicatePreferenceKey);
         if (choice === 'keep' || choice === 'skip' || (choice === 'choose' && !isAndroid)) return choice;
     } catch { /* Use the platform default. */ }
+    return isAndroid ? 'keep' : 'choose';
 }
 
 export function IncomingOffer({
@@ -254,9 +255,7 @@ export function IncomingOffer({
     const [handled, setHandled] = useState(false);
     const [failure, setFailure] = useState('');
     const [remember, setRemember] = useState(false);
-    const [preferred] = useState(rememberedDuplicateChoice);
-    const [duplicates, setDuplicates] = useState<DuplicateChoice>(preferred ?? (isAndroid ? 'keep' : 'choose'));
-    const [rememberDuplicates, setRememberDuplicates] = useState(Boolean(preferred));
+    const [duplicates, setDuplicates] = useState(rememberedDuplicateChoice);
     const choosingLocation = action !== null;
 
     async function decide(accept: boolean, useSavedFolder = false) {
@@ -276,12 +275,6 @@ export function IncomingOffer({
                     }),
                 })
             ) {
-                if (accept) {
-                    try {
-                        if (rememberDuplicates) localStorage.setItem(duplicatePreferenceKey, duplicates);
-                        else localStorage.removeItem(duplicatePreferenceKey);
-                    } catch { /* The transfer is already approved. */ }
-                }
                 setHandled(true);
             }
         } catch (error) {
@@ -336,11 +329,6 @@ export function IncomingOffer({
                         <input type="radio" name="duplicates" checked={duplicates === 'skip'}
                             onChange={() => setDuplicates('skip')} />
                         <span>Skip identical files<small>{isAndroid ? 'Check previously received files in Airpeer. ' : ''}Keep both when contents differ or the sender uses an older Airpeer version.</small></span>
-                    </label>
-                    <label className="pairing-choice">
-                        <input type="checkbox" checked={rememberDuplicates}
-                            onChange={event => setRememberDuplicates(event.currentTarget.checked)} />
-                        <span>Remember duplicate handling</span>
                     </label>
             </fieldset>
             {offer.can_remember && (
