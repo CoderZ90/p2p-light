@@ -248,6 +248,8 @@ window.addEventListener('load', async () => {
         if (!vpnPeer.closest('li').querySelector('.platform').textContent.includes('VPN') ||
             !button('Direct connection')) throw new Error('VPN peers or the manual fallback are missing');
 
+        button('Settings').click();
+        await waitFor(() => document.querySelector('.settings:not([hidden])'));
         if (android) {
             const toggle = await waitFor(() => {
                 const control = button('Background receiving');
@@ -267,6 +269,8 @@ window.addEventListener('load', async () => {
             throw new Error('Android control appeared on desktop');
         }
 
+        button('Devices').click();
+        await waitFor(() => document.querySelector('.workspace:not([hidden])'));
         if (windows) {
             const clear = await waitFor(() => button('Clear shared files'));
             if (!document.body.textContent.includes('1 file shared from File Explorer')) throw new Error('Startup selection was lost');
@@ -342,7 +346,8 @@ window.addEventListener('load', async () => {
         (await waitFor(() => button('Done'))).click();
         await waitFor(() => !document.querySelector('dialog[aria-labelledby="send-title"]'));
 
-        button('Paired devices').click();
+        button('Settings').click();
+        (await waitFor(() => button('Paired devices'))).click();
         (await waitFor(() => button('Nickname'))).click();
         const nickname = await waitFor(() => document.querySelector('.paired-nickname input'));
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(nickname, 'Work laptop');
@@ -351,6 +356,8 @@ window.addEventListener('load', async () => {
         (await waitFor(() => document.querySelector('button[aria-label="Favorite Work laptop"]'))).click();
         (await waitFor(() => button('Done'))).click();
         await waitFor(() => !document.querySelector('#pairings-title'));
+        button('Devices').click();
+        await waitFor(() => document.querySelector('.workspace:not([hidden])'));
         const firstPeer = document.querySelector('ul[aria-label="Discovered devices"] > li');
         if (!firstPeer?.querySelector('button[aria-label="Send to Work laptop"]')) throw new Error('Favorite device was not moved to the first row');
         if (!JSON.parse(localStorage.getItem('airpeer-paired-device-preferences'))['vpn-peer'].favorite) throw new Error('Favorite was not saved locally');
