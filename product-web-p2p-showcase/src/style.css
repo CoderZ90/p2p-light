@@ -171,8 +171,7 @@ nav a[aria-current='page'] {
   overflow: hidden;
   clip-path: inset(50%);
 }
-.hero,
-.tour {
+.hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
   align-items: center;
@@ -431,13 +430,13 @@ figure {
   color: var(--ink);
   font-size: 18px;
 }
-.tour,
 #downloads {
-  padding-block: clamp(64px, 8vw, 116px);
+  padding-block: clamp(56px, 7vw, 104px);
   scroll-margin-top: 12px;
 }
 .tour {
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  padding-top: clamp(56px, 7vw, 104px);
+  scroll-margin-top: 12px;
 }
 ol {
   list-style: none;
@@ -470,16 +469,59 @@ ol > li::before {
 ol > li p {
   margin: 4px 0 0;
 }
-.preview {
-  padding: clamp(12px, 2vw, 32px);
+.tour-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 3vw, 32px);
+  margin: 24px 0;
+}
+.tour-steps > li {
+  padding: 0;
+  margin: 0;
+}
+.tour-steps > li::before {
+  content: none;
+}
+.tour-steps h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 14px 0 0;
+}
+.tour-steps h3::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
   background: var(--identity);
-  border-radius: 26px;
+  color: var(--primary);
+  font-size: 14px;
+}
+.preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  margin: 0;
+  padding: 10px;
+  background: var(--identity);
+  border-radius: 24px;
 }
 .preview img {
   width: 100%;
-  height: auto;
-  vertical-align: middle;
-  border-radius: 10px;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  border-radius: 12px;
+}
+@media (max-width: 700px) {
+  .tour-steps {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
 }
 #downloads {
   border-top: 1px solid var(--row);
@@ -518,8 +560,7 @@ footer a {
   gap: 8px;
 }
 @media (max-width: 850px) {
-  .hero,
-  .tour {
+  .hero {
     gap: 24px;
   }
   .packages {
@@ -542,8 +583,7 @@ footer a {
     justify-content: center;
     width: 100%;
   }
-  .hero,
-  .tour {
+  .hero {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
   }

@@ -14,6 +14,11 @@ const packages = [
     { id: 'arch', name: 'Arch Linux', info: 'x86_64 · Pacman', version: '0.1.31', filename: 'airpeer-bin-0.1.31-1-x86_64.pkg.tar.zst', icon: Terminal },
 ];
 
+const steps = [
+    { title: 'Find a device', description: 'Open Airpeer on both devices on the same network.', image: 'transfer-discovery.webp', alt: 'Device discovery showing Pixel 8 and Travel laptop as nearby devices.', width: 960, height: 680 },
+    { title: 'Choose files', description: 'Select a receiver, pair with its six-digit code if prompted, and add your files.', image: 'transfer-send-dark.webp', alt: 'The desktop send dialog with Weekend photos.zip selected.', width: 960, height: 680 },
+    { title: 'Accept the transfer', description: 'Approve the request on the receiving device. On desktop, choose where to save.', image: 'transfer-receive-dark.webp', alt: 'The Android incoming-file dialog with Decline and Accept buttons.', width: 390, height: 720 },
+];
 ---
 
 <Showcase
@@ -43,36 +48,19 @@ const packages = [
     </div>
     </section>
     <section id="tour" class="tour">
-        <div>
-            <h2>Pair your devices.</h2>
-            <ol>
+        <h2>Send your first file.</h2>
+        <ol class="tour-steps">
+            {steps.map(({ title, description, image, alt, width, height }) => (
                 <li>
-                    <strong>Find your device</strong>
-                    <p>
-                        Open Airpeer on both devices while connected to the same
-                        network.
-                    </p>
+                    <figure class="preview">
+                        <img src={'/assets/' + image} {alt} {width} {height} loading="lazy" />
+                    </figure>
+                    <h3>{title}</h3>
+                    <p>{description}</p>
                 </li>
-                <li>
-                    <strong>Pair and send</strong>
-                    <p>
-                        Choose the receiver, add your files, and enter their
-                        six-digit pairing code.
-                    </p>
-                </li>
-                <li>
-                    <strong>Accept the transfer</strong>
-                    <p>
-                        Approve the request on the receiving device and choose
-                        where to save your files.
-                    </p>
-                </li>
-            </ol>
-            <a class="text-link" href="/docs/">
-                Read the setup guide <ArrowUpRight />
-            </a>
-        </div>
-        <figure class="preview"><img src="/assets/pairing.png" width="960" height="670" alt="Airpeer prompts for a six-digit pairing code before sending a file to Studio PC." loading="lazy" /></figure>
+            ))}
+        </ol>
+        <a class="text-link" href="/docs/#pair">Read the first-transfer guide <ArrowUpRight /></a>
     </section>
     <section id="downloads">
         <h2>Get Airpeer.</h2>
