@@ -90,5 +90,53 @@ const packages = [
     </section>
 </Showcase>
 
+<script>
+    const repository = 'CoderZ90/p2p-light';
+    const filenames: Record<string, (version: string) => string> = {
+        windows: version => `Airpeer_${version}_x64-setup.exe`,
+        android: version => `Airpeer-Android-arm64-${version}.apk`,
+        macos: version => `Airpeer_${version}_aarch64.dmg`,
+        debian: version => `Airpeer_${version}_amd64.deb`,
+        arch: version => `airpeer-bin-${version}-1-x86_64.pkg.tar.zst`,
+    };
+
+    const compareTags = (first: string, second: string) => first.localeCompare(second, 'en', { numeric: true });
+
+    async function refreshDownloads(links: NodeListOf<HTMLAnchorElement>) {
+        try {
+            const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=12`);
+            if (!response.ok) return;
+            const releases = await response.json() as {
+                tag_name: string; prerelease: boolean; draft: boolean;
+                assets: { name: string; browser_download_url: string }[];
+            }[];
+            releases.sort((first, second) => compareTags(second.tag_name, first.tag_name));
+            for (const link of links) {
+                const filename = filenames[link.dataset.package ?? ''];
+                const label = link.querySelector('[data-package-version]');
+                if (!filename || !label) continue;
+                for (const release of releases) {
+                    if (release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) continue;
+                    if (compareTags(release.tag_name, label.textContent ?? '') < 0) continue;
+                    const name = filename(release.tag_name.slice(1));
+                    const url = `https://github.com/${repository}/releases/download/${release.tag_name}/${name}`;
+                    if (release.assets.some(asset => asset.name === name && asset.browser_download_url === url)) {
+                        link.href = url;
+                        label.textContent = release.tag_name;
+                        break;
+                    }
+                }
+            }
+        } catch {
+            // The page already has working release links.
+        }
+    }
+
+    document.addEventListener('astro:page-load', () => {
+        const links = document.querySelectorAll<HTMLAnchorElement>('[data-package]');
+        if (links.length) void refreshDownloads(links);
+    });
+</script>
+
 
 
