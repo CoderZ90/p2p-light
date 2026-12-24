@@ -1,6 +1,5 @@
 ---
 import Showcase from '../layouts/Showcase.astro';
-
 import ShowcaseHero from '../components/ShowcaseHero.jsx';
 import { ArrowUpRight, ArrowDown, Laptop, Smartphone, Monitor, Terminal, Wifi, ShieldCheck, Files } from 'lucide-react';
 
@@ -13,7 +12,6 @@ const packages = [
     { id: 'debian', name: 'Debian and Ubuntu', info: 'amd64 · DEB', version: '0.1.31', filename: 'Airpeer_0.1.31_amd64.deb', icon: Terminal },
     { id: 'arch', name: 'Arch Linux', info: 'x86_64 · Pacman', version: '0.1.31', filename: 'airpeer-bin-0.1.31-1-x86_64.pkg.tar.zst', icon: Terminal },
 ];
-
 const steps = [
     { title: 'Find a device', description: 'Open Airpeer on both devices on the same network.', image: 'transfer-discovery.webp', alt: 'Device discovery showing Pixel 8 and Travel laptop as nearby devices.', width: 960, height: 680 },
     { title: 'Choose files', description: 'Select a receiver, pair with its six-digit code if prompted, and add your files.', image: 'transfer-send-dark.webp', alt: 'The desktop send dialog with Weekend photos.zip selected.', width: 960, height: 680 },
@@ -21,10 +19,7 @@ const steps = [
 ];
 ---
 
-<Showcase
-    title="Nearby file sharing"
-    description="Discover Airpeer and download it for your devices."
->
+<Showcase title="Nearby file sharing" description="Discover Airpeer and download it for your devices.">
     <ShowcaseHero repo={repo} />
     <section id="tour" class="tour">
         <h2>Send your first file.</h2>
@@ -51,17 +46,19 @@ const steps = [
     </section>
     <section id="downloads">
         <h2>Get Airpeer.</h2>
-        <p>Choose a build for each device you want to connect.</p>
+        <p>Install Airpeer on each device you want to connect.</p>
         <div class="packages">
             {packages.map(({ id, name, info, version, filename, icon: Icon }) => (
                 <a href={repo + '/releases/download/v' + version + '/' + filename}
-                    data-package={id} class="package">
+                    data-package={id} class="package" aria-label={'Download Airpeer for ' + name} aria-describedby={'package-info-' + id}>
                     <Icon aria-hidden="true" />
-                    <span><strong>{name}</strong><small>{info} · <span data-package-version>v{version}</span></small></span>
+                    <span><strong>{name}</strong><small id={'package-info-' + id}>{info} · <span data-package-version>v{version}</span></small></span>
                     <b><span>Download</span><ArrowDown aria-hidden="true" /></b>
                 </a>
             ))}
         </div>
+        <small>The macOS DMG is unnotarized.</small>
+        <a class="text-link release-link" href={repo + '/releases'}>All releases and notes <ArrowUpRight /></a>
     </section>
 </Showcase>
 
@@ -112,6 +109,3 @@ const steps = [
         if (links.length) void refreshDownloads(links);
     });
 </script>
-
-
-
