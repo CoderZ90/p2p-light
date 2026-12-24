@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import './ShowcaseHero.css';
 
-const words = ['photos.', 'documents.', 'videos.', 'files.'];
+const words = ['nearby devices.'];
 
 export default function ShowcaseHero({ repo }) {
     const [index, setIndex] = useState(0);
@@ -91,8 +91,8 @@ export default function ShowcaseHero({ repo }) {
                 aria-labelledby="headline"
             >
                 <div className="intro-copy">
-                    <h1 id="headline" aria-label="Share your files.">
-                        Share your
+                    <h1 id="headline" aria-label="Send files to nearby devices.">
+                        Send files to
                         <br />
                         <span className="word-frame" aria-hidden="true">
                             <i ref={pill} />
@@ -100,8 +100,7 @@ export default function ShowcaseHero({ repo }) {
                         </span>
                     </h1>
                     <p>
-                        Send files between devices on the same network, even
-                        without internet.
+                        Share over the same Wi-Fi or Ethernet network, even without internet.
                     </p>
                     <div className="actions">
                         <a className="button primary" href="#downloads">
