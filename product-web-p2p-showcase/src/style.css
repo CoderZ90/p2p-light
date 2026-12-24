@@ -524,6 +524,7 @@ ol > li p {
   }
 }
 #downloads {
+  margin-top: clamp(48px, 6vw, 86px);
   border-top: 1px solid var(--row);
 }
 .packages {
