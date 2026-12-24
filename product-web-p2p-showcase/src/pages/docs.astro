@@ -54,6 +54,75 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                     Choose your build <ArrowUpRight />
                 </a>
             </section>
+            <section id="pair">
+                <h2>Your first transfer</h2>
+                <ol>
+                    <li>
+                        <strong>Get the receiver’s code</strong>
+                        <p>
+                            Open <b>Device ID</b> on the receiving device.
+                            Confirm its six-digit code directly with the person
+                            sending the files.
+                        </p>
+                    </li>
+                    <li>
+                        <strong>Choose what to send</strong>
+                        <p>
+                            On the sender, select the receiver and choose{' '}
+                            <b>Send</b>. Add up to 24 files, check the queue,
+                            and confirm. Enter the code when prompted.
+                        </p>
+                        <p>
+                            To remove one file before sending, select it in the
+                            queue and choose <b>Remove file</b> in its preview.
+                            The other files stay in the queue.
+                        </p>
+                    </li>
+                    <li>
+                        <strong>Accept or decline the request</strong>
+                        <p>
+                            Review the incoming offer on the receiver and accept
+                            it. On desktop, choose the save location. Both
+                            devices can follow the transfer progress.
+                        </p>
+                        <p>
+                            To reject the transfer, choose <b>Decline</b>.
+                            Clicking outside the offer or pressing Escape leaves
+                            it open.
+                        </p>
+                        <p>
+                            To keep a separate copy, choose <b>Keep both</b>.
+                            On desktop, select <b>Accept and choose folder</b>.
+                            A duplicate such as <code>report.pdf</code> gets
+                            the next available number, such as
+                            <code>report (1).pdf</code>.
+                        </p>
+                        <p>
+                            Choose <b>Skip identical files</b> on the incoming
+                            offer. On desktop, select <b>Accept and choose folder</b>
+                            and pick the folder to check. On Android, select
+                            <b>Accept</b> to check the most recent file in
+                            Airpeer’s History with the same name and size.
+                        </p>
+                        <p>
+                            Airpeer skips the upload only if it verifies that
+                            the contents match. The file is marked as already
+                            present in <b>History</b>. Airpeer keeps both copies
+                            when the contents differ or the sender uses an older
+                            version.
+                        </p>
+                    </li>
+                </ol>
+                <p>
+                    Both sides can remember the pairing. Future sends in that
+                    direction still ask the receiver for approval.
+                </p>
+                <p>
+                    On desktop, the save picker starts in your most recent
+                    receive folder when it’s available. You can choose a
+                    different location before accepting the transfer.
+                </p>
+            </section>
             <section id="qr-connect">
                 <h2>Connect with an offline QR code</h2>
                 <p>
@@ -205,75 +274,6 @@ import { BookOpen, ArrowUpRight } from 'lucide-react';
                         blank for this direct link.
                     </p>
                 </details>
-            </section>
-            <section id="pair">
-                <h2>Your first transfer</h2>
-                <ol>
-                    <li>
-                        <strong>Get the receiver’s code</strong>
-                        <p>
-                            Open <b>Device ID</b> on the receiving device.
-                            Confirm its six-digit code directly with the person
-                            sending the files.
-                        </p>
-                    </li>
-                    <li>
-                        <strong>Choose what to send</strong>
-                        <p>
-                            On the sender, select the receiver and choose{' '}
-                            <b>Send</b>. Add up to 24 files, check the queue,
-                            and confirm. Enter the code when prompted.
-                        </p>
-                        <p>
-                            To remove one file before sending, select it in the
-                            queue and choose <b>Remove file</b> in its preview.
-                            The other files stay in the queue.
-                        </p>
-                    </li>
-                    <li>
-                        <strong>Accept or decline the request</strong>
-                        <p>
-                            Review the incoming offer on the receiver and accept
-                            it. On desktop, choose the save location. Both
-                            devices can follow the transfer progress.
-                        </p>
-                        <p>
-                            To reject the transfer, choose <b>Decline</b>.
-                            Clicking outside the offer or pressing Escape leaves
-                            it open.
-                        </p>
-                        <p>
-                            To keep a separate copy, choose <b>Keep both</b>.
-                            On desktop, select <b>Accept and choose folder</b>.
-                            A duplicate such as <code>report.pdf</code> gets
-                            the next available number, such as
-                            <code>report (1).pdf</code>.
-                        </p>
-                        <p>
-                            Choose <b>Skip identical files</b> on the incoming
-                            offer. On desktop, select <b>Accept and choose folder</b>
-                            and pick the folder to check. On Android, select
-                            <b>Accept</b> to check the most recent file in
-                            Airpeer’s History with the same name and size.
-                        </p>
-                        <p>
-                            Airpeer skips the upload only if it verifies that
-                            the contents match. The file is marked as already
-                            present in <b>History</b>. Airpeer keeps both copies
-                            when the contents differ or the sender uses an older
-                            version.
-                        </p>
-                    </li>
-                </ol>
-                <p>
-                    Both sides can remember the pairing. Future sends in that
-                    direction still ask the receiver for approval.
-                </p>
-                <p>
-                    On desktop, the save picker starts in your most recent
-                    receive folder when it’s available. You can choose a
-                    different location before accepting the transfer.
-                </p>
             </section>
             <section id="favorite-devices">
                 <h2>Favorites and nicknames</h2>
