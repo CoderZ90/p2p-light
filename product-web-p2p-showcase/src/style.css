@@ -657,12 +657,41 @@ aside a:hover {
   position: sticky;
   top: 24px;
 }
-aside strong,
-aside a {
-  padding: 8px;
+.reading aside {
+  gap: 8px;
 }
-aside a {
+.doc-shortcuts {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 4px;
+}
+.doc-shortcuts a,
+.doc-topics a {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 10px;
   color: var(--muted);
+}
+.doc-shortcuts a {
+  background: var(--row);
+  color: var(--ink);
+}
+.doc-topics {
+  display: contents;
+}
+.doc-topics details {
+  min-width: 0;
+  padding: 0;
+}
+.doc-topics summary {
+  padding: 8px 10px;
+  cursor: pointer;
+  font-weight: 650;
+}
+.doc-topics a:hover,
+.doc-shortcuts a:hover {
+  background: var(--identity);
+  color: var(--ink);
 }
 .reading article {
   max-width: 74ch;
